@@ -3,6 +3,7 @@ from .science import canonical
 
 SCORES = {
     'binding_affinity': {'method': 'Boltz self-hosted', 'unit': 'log10(uM)', 'mode': 'MIN'},
+    'boltz_selectivity_log10': {'method': 'Boltz self-hosted', 'unit': 'log10_ratio', 'mode': 'MAX'},
     'boltz_optimization_score': {'method': 'Boltz Platform', 'unit': 'provider_score', 'mode': 'MAX'},
 }
 
@@ -29,6 +30,16 @@ def prediction_observations(result):
     """Convert trusted, collected provider outputs to comparable observations."""
     if result.get('kind') == 'remote_batch_result':
         return [batch for item in result['results'] for batch in prediction_observations(item)]
+    if result.get('kind') == 'boltz_selectivity':
+        observations = []
+        for row in result['measurements']:
+            values = [{'property': prop, 'unit': SCORES[prop]['unit'], 'value': row[field]}
+                      for prop, field in [('binding_affinity', 'target_affinity'),
+                                          ('boltz_selectivity_log10', 'boltz_selectivity_log10')]]
+            observations.append({'candidate_id': row['id'], 'canonical_smiles': canonical(row['smiles']),
+                                 'method': SCORES['binding_affinity']['method'], 'method_version': 'model-version-unreported',
+                                 'source': 'predicted', 'protein_scope_id': result['protein_scope_id'], 'values': values})
+        return [{'library_action_id': result['library_action_id'], 'observations': observations}]
     if result.get('kind') not in {'boltz_prediction', 'boltz_screen'}:
         return [result]
     platform = result['provider'] == 'platform'

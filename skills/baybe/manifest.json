@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "baybe",
-  "version": "1.2.0",
+  "version": "1.3.1",
   "description": "Recommend batches and rank recorded observations using Bayesian optimization with explicit objectives and budgets.",
   "operations": [
     {
@@ -43,6 +43,7 @@
                     "rotatable_bonds",
                     "qed",
                     "binding_affinity",
+                    "boltz_selectivity_log10",
                     "boltz_optimization_score"
                   ]
                 },
@@ -224,6 +225,7 @@
                     "rotatable_bonds",
                     "qed",
                     "binding_affinity",
+                    "boltz_selectivity_log10",
                     "boltz_optimization_score"
                   ]
                 },
@@ -302,6 +304,7 @@
                     "rotatable_bonds",
                     "qed",
                     "binding_affinity",
+                    "boltz_selectivity_log10",
                     "boltz_optimization_score"
                   ]
                 },
