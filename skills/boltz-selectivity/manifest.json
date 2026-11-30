@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "id": "boltz-selectivity",
+  "version": "2.0.0",
+  "description": "Compare existing self-hosted Boltz predictions and collect target potency and selectivity for BayBE.",
+  "requirements": {
+    "skills": [
+      "boltz"
+    ],
+    "modules": [
+      "rdkit"
+    ]
+  },
+  "operations": [
+    {
+      "id": "compare",
+      "handler": "compare",
+      "description": "Compare two completed single-ligand predictions.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target_action_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "off_target_action_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "target_action_id",
+          "off_target_action_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target_scope_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "off_target_scope_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "measurement": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              "smiles": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target_affinity": {
+                "type": "number"
+              },
+              "off_target_affinity": {
+                "type": "number"
+              },
+              "boltz_selectivity_log10": {
+                "type": "number"
+              },
+              "target_action_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "off_target_action_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "id",
+              "smiles",
+              "target_affinity",
+              "off_target_affinity",
+              "boltz_selectivity_log10",
+              "target_action_id",
+              "off_target_action_id"
+            ]
+          }
+        },
+        "required": [
+          "target_scope_id",
+          "off_target_scope_id",
+          "measurement"
+        ]
+      }
+    },
+    {
+      "id": "collect",
+      "handler": "collect",
+      "description": "Pair predictions for every candidate in a recorded library or recommendation.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_action_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "pairs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "target_action_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "off_target_action_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "target_action_id",
+                "off_target_action_id"
+              ]
+            }
+          }
+        },
+        "required": [
+          "source_action_id",
+          "pairs"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "boltz_selectivity"
+          },
+          "source_action_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "library_action_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "protein_scope_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "target_scope_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "off_target_scope_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "measurements": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "minLength": 1
+                },
+                "smiles": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "target_affinity": {
+                  "type": "number"
+                },
+                "off_target_affinity": {
+                  "type": "number"
+                },
+                "boltz_selectivity_log10": {
+                  "type": "number"
+                },
+                "target_action_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "off_target_action_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "id",
+                "smiles",
+                "target_affinity",
+                "off_target_affinity",
+                "boltz_selectivity_log10",
+                "target_action_id",
+                "off_target_action_id"
+              ]
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "source_action_id",
+          "library_action_id",
+          "protein_scope_id",
+          "target_scope_id",
+          "off_target_scope_id",
+          "measurements"
+        ]
+      }
+    }
+  ]
+}

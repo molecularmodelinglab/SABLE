@@ -28,3 +28,10 @@ and library identity, and rejects mixed targets and incompatible provenance.
 Both backends support batches; self-hosted batches consist of independently
 tracked molecule jobs. Missing scores prevent advancing to the next round; report
 failures instead of treating confidence or a descriptor as an affinity score.
+
+For two-receptor selectivity, use the installed `boltz-selectivity` skill.
+Minimize target `binding_affinity` and maximize `boltz_selectivity_log10`
+with the Pareto strategy. Each recommendation needs two ordinary
+`boltz.predict` actions per candidate. Pass the recommendation action ID and
+both prediction references per candidate to `boltz-selectivity.collect`, then
+use the cumulative collect action IDs for measurements and final ranking.
