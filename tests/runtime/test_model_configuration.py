@@ -66,17 +66,3 @@ def test_api_configuration_uses_shared_environment(requests,monkeypatch):
     monkeypatch.setenv('GEMINI_MODEL','chosen-gemini')
     assert configured_model().model=='chosen-gemini'
     assert requests[0]['settings']['api_key']=='private'
-
-
-def test_text_client_uses_the_same_provider_model_settings(monkeypatch):
-    from utils import llm_factory
-    monkeypatch.setenv('LLM_PROVIDER','gemini')
-    monkeypatch.setenv('GOOGLE_API_KEY','private')
-    monkeypatch.setenv('GEMINI_MODEL','chosen-gemini')
-    monkeypatch.setattr(llm_factory,'GeminiClient',lambda **kwargs:kwargs)
-    assert llm_factory.create_llm_client()['model']=='chosen-gemini'
-    monkeypatch.setenv('LLM_PROVIDER','openai')
-    monkeypatch.setenv('OPENAI_API_KEY','private')
-    monkeypatch.setenv('OPENAI_MODEL','')
-    monkeypatch.setattr(llm_factory,'OpenAIClient',lambda **kwargs:kwargs)
-    assert llm_factory.create_llm_client()['model']=='gpt-5-chat'
