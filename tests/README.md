@@ -47,6 +47,7 @@ pytest --cov=server --cov-report=html
 open htmlcov/index.html
 ```
 
+
 ## Test Types
 
 ### Unit Tests (53 tests)

@@ -143,6 +143,42 @@ BOLTZ_API_TOKEN=your_api_token
 
 SABLE does not deploy or host the Boltz2 service. The configured endpoint must be reachable from the SABLE API and Celery worker containers.
 
+### OpenFE Binding Free Energy
+
+The `openfe` characterizer calls a separately hosted OpenFE campaign API. No local
+OpenFE, OpenMM, or GPU installation is needed in SABLE. Configure the endpoint in
+`.env`, then recreate the API and worker containers to load changed environment values:
+
+```dotenv
+OPENFE_BASE_URL=http://your-openfe-host:8000
+OPENFE_API_TOKEN=
+OPENFE_POLL_INTERVAL=10
+OPENFE_WAIT_TIMEOUT=3600
+```
+
+The token is optional and is sent as a bearer token when supplied. Use HTTPS for an
+authenticated deployment. HTTP requests time out after 30 seconds; the wait timeout
+applies separately to preparation, planning, and simulation results. ABFE simulations
+can take days, so choose a suitable wait timeout or submit and retrieve separately.
+
+Select one OpenFE protocol per run, optionally alongside descriptor objectives such as QED:
+
+| Prompt keyword | SABLE objective (`MIN`, kcal/mol) | Native API result | Intended use |
+| --- | --- | --- | --- |
+| `ABFE`, `absolute binding free energy` | `openfe_absolute_binding_free_energy` | Absolute ΔG per ligand (`/results`) | Absolute affinity estimates |
+| `RBFE`, `relative binding free energy` | `openfe_relative_binding_free_energy` | ΔΔG per edge (`/network`) | Congeneric ligand series |
+| `SepTop`, `sep-top`, `separated topologies` | `openfe_septop` | ΔΔG per edge (`/network`) | Scaffold changes unsuitable for RBFE mapping |
+
+Explicit protocol keywords override generic affinity/OpenFE matches; conflicting protocol
+keywords are rejected. A configured `characterization.openfe.protocol` selects the protocol
+for generic free-energy objectives and must agree with explicit prompt intent. Existing
+`binding_affinity` targets still use Boltz; these metrics are not pKd or IC50. There is no
+automatic RBFE-to-SepTop fallback.
+
+For example: “Optimize aspirin analogs using RBFE against P00519 and maximize QED.”
+For scaffold hopping, replace `RBFE` with `SepTop`. Both still require suitable reference
+chemistry, bound coordinates, protein targets when generating poses, and configured services.
+
 ## Project Structure
 
 | Path | Description |

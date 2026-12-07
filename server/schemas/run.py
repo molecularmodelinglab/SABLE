@@ -1,11 +1,14 @@
 """Run-related Pydantic schemas."""
 
 from datetime import datetime
-from typing import Literal, Optional, List, Dict, TypeAlias
+from typing import Any, Literal, Optional, List, Dict, TypeAlias
 from uuid import UUID
 from pydantic import BaseModel, Field, computed_field, model_validator
 
 
+RunQueueReason: TypeAlias = Literal[
+    "waiting_for_admission", "dispatch_retry", "dispatching", "waiting_for_worker"
+]
 BoltzExecutionPreference: TypeAlias = Literal["auto", "prediction", "library_screen"]
 BoltzMetric: TypeAlias = Literal[
     "binding_affinity",
@@ -34,6 +37,13 @@ class BoltzRunConfiguration(BaseModel):
 
 class CharacterizationRunConfiguration(BaseModel):
     boltz: BoltzRunConfiguration = Field(default_factory=BoltzRunConfiguration)
+    openfe: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description=(
+            "OpenFE protocol (abfe/rbfe/septop), ABFE complexes keyed by molecule ID or "
+            "network ligands/reference/protein, structure_source, settings, execution, and campaign options."
+        ),
+    )
 
 
 class RunCreateRequest(BaseModel):
@@ -49,6 +59,8 @@ class RunInfo(BaseModel):
     """Response schema for run information."""
     id: str
     status: str
+    queue_reason: Optional[RunQueueReason] = None
+    queue_retry_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
     prompt: Optional[str] = Field(default=None, description="Original optimization prompt provided by the user.")
