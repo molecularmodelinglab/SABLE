@@ -43,10 +43,6 @@ kiwisolver==1.4.9
 langchain==0.3.27
 langchain-core==0.3.75
 langchain-text-splitters==0.3.11
-langgraph==0.6.6
-langgraph-checkpoint==2.1.1
-langgraph-prebuilt==0.6.4
-langgraph-sdk==0.2.4
 langsmith==0.4.21
 linear-operator==0.6
 MarkupSafe==3.0.2
@@ -113,8 +109,6 @@ zstandard==0.24.0
 alembic==1.17.1
 asyncpg==0.30.0
 redis==7.1.0
-celery[redis]
-paramiko==4.0.0
 passlib==1.7.4
 bcrypt==3.2.2
 python-jose[cryptography]==3.5.0
