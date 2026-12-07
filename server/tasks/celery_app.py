@@ -9,7 +9,6 @@ celery_app = Celery(
     broker=BROKER_URL,
     backend=RESULT_BACKEND,
     include=[
-        "server.tasks.workflow",
         "server.tasks.slurm",
     ]
 )
