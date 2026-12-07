@@ -10,6 +10,7 @@ import requests
 
 from schemas.errors import ToolError
 from schemas.tool_schemas import EnumerationRequest, EnumerationResult
+from sable_runtime.healer_engine import create_enumerator, enumerate_molecules
 
 class HealerEnumeratorInput(BaseModel):
     """Input schema for the HealerEnumeratorTool."""
@@ -45,11 +46,11 @@ class HealerEnumeratorTool(BaseTool):
     job_timeout_seconds: float = 900.0
     http_timeout_seconds: float = 30.0
     output_dir: str = "data/healer_outputs"
-    
+
     _enumerator: Any = PrivateAttr(default=None)
     _session: requests.Session = PrivateAttr()
     _last_run_metadata: Dict[str, Any] = PrivateAttr(default_factory=dict)
-    
+
     model_config = ConfigDict(arbitrary_types_allowed=True)
     STOCK: ClassVar[str] = "US_stock"
     IN_PROGRESS_API_STATUSES: ClassVar[frozenset[str]] = frozenset({
@@ -124,53 +125,13 @@ class HealerEnumeratorTool(BaseTool):
             raise ValueError(f"{name} must be numeric, got {raw_value!r}") from exc
 
     def _initialize_internal_enumerator(self) -> None:
-        import healer.utils.rdkit_monkey_patch as rdkit_monkey_patch
-        from healer import MoleculeHEALER, SiteHEALER, FragmentHEALER
-        from healer.domain import get_repository
-
-        _ = rdkit_monkey_patch
-        mode = self.healer_mode
-        if mode == "MoleculeHEALER":
-            self._enumerator = MoleculeHEALER(
-                bb_source=self.bb_source,
-                reaction_tags=self._internal_reaction_tags(),
-                sim_threshold=self.sim_threshold,
-                verbose=2,
-                max_bbs_per_frag=self.max_bbs_per_frag,
-                bb_repository=get_repository(self.bb_source)
-            )
-        elif mode == "FragmentHEALER":
-            self._enumerator = FragmentHEALER(
-                bb_source=self.bb_source,
-                reaction_tags=self._internal_reaction_tags(),
-                max_bbs_per_frag=self.max_bbs_per_frag,
-                sim_threshold=self.sim_threshold,
-                verbose=2,
-                bb_repository=get_repository(self.bb_source)
-            )
-        elif mode == "SiteHEALER":
-            self._enumerator = SiteHEALER(
-                bb_source=self.bb_source,
-                reaction_tags=self._internal_reaction_tags(),
-                rules={
-                    'MW': (0, 500),
-                    'HBD': (0, 5),
-                    'HBA': (0, 10),
-                    'TPSA': (0, 200),
-                    'RotB': (0, 10),
-                    'Rings': (0, 10),
-                    'ArRings': (0, 5),
-                    'Chiral': (0, 5)
-                },
-                struct_rules=[],
-                verbose=2,
-                bb_repository=get_repository(self.bb_source)
-            )
-        else:
-            raise ValueError(f"Invalid HEALER mode. Got {mode}, need one of MoleculeHEALER, FragmentHEALER or SiteHEALER")
-
-    def _internal_reaction_tags(self) -> Union[str, List[str]]:
-        return "all" if self.reaction_tags == ["all"] else self.reaction_tags
+        self._enumerator = create_enumerator(
+            healer_mode=self.healer_mode,
+            bb_source=self.bb_source,
+            reaction_tags=self.reaction_tags,
+            sim_threshold=self.sim_threshold,
+            max_bbs_per_frag=self.max_bbs_per_frag,
+        )
 
     def _run(
         self,
@@ -197,51 +158,25 @@ class HealerEnumeratorTool(BaseTool):
                 return result
 
             self._last_run_metadata = {"execution_mode": "internal"}
-            if self.healer_mode == "MoleculeHEALER":
-                self._enumerator.set_query_mol(
-                    query_mol=molecule,
-                    n_compositions=n_compositions,
-                    randomize_compositions=randomize_compositions,
-                    random_seed=random_seed,
-                    custom_split_sites=custom_split_sites,
-                    retro_tree_depth=retro_tree_depth,
-                    min_frag_size=min_frag_size
-                )
-            elif self.healer_mode == "FragmentHEALER":
-                self._enumerator.set_query_mol(
-                    query_mol=molecule,
-                )
-            elif self.healer_mode == "SiteHEALER":
-                self._enumerator.set_query_mol(
-                    query_mol=molecule,
-                    reactive_sites=reactive_sites,
-                )
-
-            self._enumerator.enumerate(
-                optimizer=None,
+            enumerated_molecules_dict = enumerate_molecules(
+                self._enumerator,
+                healer_mode=self.healer_mode,
+                bb_source=self.bb_source,
+                molecule=molecule,
                 max_total_products=self.max_total_products,
-                # max_products_per_comp=2_000,
-                max_evals_per_comp=max_evals_per_comp
-                )
-            
-            results_df = self._enumerator.get_results(calc_similarity=True, calc_properties=False)
-            results_df.drop_duplicates(subset='Product', inplace=True)
-            
-            if self.bb_source != "test":
-                results_df = results_df[results_df['Similarity_to_query'] >= 0.25]
-
-            if results_df.empty:
+                n_compositions=n_compositions,
+                max_evals_per_comp=max_evals_per_comp,
+                randomize_compositions=randomize_compositions,
+                random_seed=random_seed,
+                custom_split_sites=custom_split_sites,
+                retro_tree_depth=retro_tree_depth,
+                min_frag_size=min_frag_size,
+                reactive_sites=reactive_sites,
+            )
+            if not enumerated_molecules_dict:
                 return "No molecules were generated that met the criteria."
-
-            enumerated_molecules_list = results_df['Product'].to_list()
-
-            if not enumerated_molecules_list:
-                return "No molecules were generated that met the criteria."
-
-            # Format the output as a dictionary of {id: smiles}
-            enumerated_molecules_dict = {f"mol_{i}": smi for i, smi in enumerate(enumerated_molecules_list)}
             elapsed = time.perf_counter() - started_at
-    
+
             print(
                 f"HealerEnumeratorTool generated {len(enumerated_molecules_dict)} molecules "
                 f"in {elapsed:.2f}s."
