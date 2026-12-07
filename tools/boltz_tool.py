@@ -18,7 +18,7 @@ class ToolException(Exception):
 
 
 # Execution mode type
-ExecutionMode = Literal["api", "celery"]
+ExecutionMode = Literal["api"]
 
 
 class Polymer(BaseModel):
@@ -110,15 +110,9 @@ class BoltzTool(BaseTool):
         execution_mode: Optional[ExecutionMode] = None,
     ):
         super().__init__()
-        
-        # Determine execution mode: API preferred, fallback to Celery if API not configured
-        env_mode = os.environ.get("BOLTZ_EXECUTION_MODE", "").lower()
-        if execution_mode:
-            self.execution_mode = execution_mode
-        elif env_mode in ("api", "celery"):
-            self.execution_mode = env_mode  # type: ignore
-        else:
-            self.execution_mode = "api" 
+
+        # Keep the old selector only to reject retired execution modes explicitly.
+        self.execution_mode = execution_mode or os.environ.get("BOLTZ_EXECUTION_MODE", "api").lower() or "api"
 
         self.base_url = (base_url or os.environ.get("BOLTZ_BASE_URL", "")).rstrip("/")
         self.api_token = api_token or os.environ.get("BOLTZ_API_TOKEN", "")
@@ -157,31 +151,8 @@ class BoltzTool(BaseTool):
         self.poll_interval = poll_interval if poll_interval is not None else 5.0
         self.poll_attempts = poll_attempts if poll_attempts is not None else 120  # 10min total
 
-        # Validate configuration based on execution mode
-        if self.execution_mode == "api":
-            if not self.base_url or not self.api_token:
-                # Try to fall back to Celery mode if API not configured
-                try:
-                    from server.tasks.slurm import submit_boltz_job
-                    print("[BoltzTool] API not configured, falling back to Celery execution mode.")
-                    self.execution_mode = "celery"
-                except ImportError:
-                    raise ToolException(
-                        "Missing BOLTZ_BASE_URL and/or BOLTZ_API_TOKEN configuration, "
-                        "and Celery tasks are not available as fallback."
-                    )
-        elif self.execution_mode == "celery":
-            try:
-                from server.tasks.slurm import submit_boltz_job
-            except ImportError:
-                if self.base_url and self.api_token:
-                    print("[BoltzTool] Celery tasks not available, falling back to API execution mode.")
-                    self.execution_mode = "api"
-                else:
-                    raise ToolException(
-                        "Celery execution mode requested but tasks are unavailable, "
-                        "and API is not configured as fallback."
-                    )
+        if not self.base_url or not self.api_token:
+            raise ToolException("Missing BOLTZ_BASE_URL and/or BOLTZ_API_TOKEN configuration.")
 
     @property
     def base_url(self) -> str:
@@ -274,8 +245,8 @@ class BoltzTool(BaseTool):
 
     @execution_mode.setter
     def execution_mode(self, value: ExecutionMode) -> None:
-        if value not in ("api", "celery"):
-            raise ValueError(f"execution_mode must be 'api' or 'celery', got '{value}'")
+        if value != "api":
+            raise ValueError("Only API execution is supported; SSH/Slurm execution has been retired.")
         self._execution_mode = value
 
     # UniProt helpers
@@ -413,7 +384,7 @@ class BoltzTool(BaseTool):
         while True:
             attempt += 1
             print(f"[BoltzTool] Poll attempt {attempt} for job {job_id}.")
-            
+
             try:
                 refreshed = self._get_json(f"/jobs/{job_id}")
             except ToolException as e:
@@ -423,17 +394,17 @@ class BoltzTool(BaseTool):
 
             if isinstance(refreshed, dict):
                 last_payload.update({k: v for k, v in refreshed.items() if v is not None})
-                
+
                 status = last_payload.get("status")
-                
+
                 if last_payload.get("affinity") is not None or status == "completed":
                     print(f"[BoltzTool] Job {job_id} completed on attempt {attempt}.")
                     break
-                
+
                 if status == "failed":
                     print(f"[BoltzTool] Job {job_id} failed: {last_payload.get('error')}")
                     break
-                
+
                 # Still running, keep polling
                 print(f"[BoltzTool] Job {job_id} status: {status}, continuing to poll...")
 
@@ -482,7 +453,7 @@ class BoltzTool(BaseTool):
         """Async GET request to the Boltz API."""
         url = self._build_url(path)
         headers = {"Authorization": f"Bearer {self.api_token}"}
-        
+
         session = await self._get_async_session()
         try:
             async with session.get(url, headers=headers) as resp:
@@ -505,11 +476,11 @@ class BoltzTool(BaseTool):
             "Authorization": f"Bearer {self.api_token}",
             "Content-Type": "application/json",
         }
-        
+
         session = await self._get_async_session()
         attempt = 0
         last_exc: Optional[Exception] = None
-        
+
         while attempt <= self.max_retries:
             try:
                 payload_str = json.dumps(body)
@@ -536,7 +507,7 @@ class BoltzTool(BaseTool):
                     break
                 await asyncio.sleep(0.6 * (attempt + 1))
                 attempt += 1
-        
+
         raise ToolException(f"Request failed after retries: {last_exc}")
 
     async def _maybe_wait_for_result_async(self, initial_payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -564,7 +535,7 @@ class BoltzTool(BaseTool):
         while True:
             attempt += 1
             print(f"[BoltzTool:Async] Poll attempt {attempt} for job {job_id}.")
-            
+
             try:
                 refreshed = await self._get_json_async(f"/jobs/{job_id}")
             except ToolException as e:
@@ -574,17 +545,17 @@ class BoltzTool(BaseTool):
 
             if isinstance(refreshed, dict):
                 last_payload.update({k: v for k, v in refreshed.items() if v is not None})
-                
+
                 status = last_payload.get("status")
-                
+
                 if last_payload.get("affinity") is not None or status == "completed":
                     print(f"[BoltzTool:Async] Job {job_id} completed on attempt {attempt}.")
                     break
-                
+
                 if status == "failed":
                     print(f"[BoltzTool:Async] Job {job_id} failed: {last_payload.get('error')}")
                     break
-                
+
                 print(f"[BoltzTool:Async] Job {job_id} status: {status}, continuing to poll...")
 
             await asyncio.sleep(self.poll_interval)
@@ -597,7 +568,7 @@ class BoltzTool(BaseTool):
             return None
         url = self._build_url(str(cif_url))
         headers = {"Authorization": f"Bearer {self.api_token}"}
-        
+
         try:
             session = await self._get_async_session()
             async with session.get(url, headers=headers) as r:
@@ -613,69 +584,6 @@ class BoltzTool(BaseTool):
         except Exception as e:
             print(f"[BoltzTool:Async] Failed to download CIF: {e}")
             return None
-
-    # -------------------------------------------------------------------------
-    # Celery Mode: SSH/SLURM job submission helpers
-    # -------------------------------------------------------------------------
-
-    def _wait_for_celery_jobs(
-        self,
-        pending_jobs: Dict[str, str],
-        per_ligand: Dict[str, Dict[str, Any]],
-        poll_proxy,
-    ) -> None:
-        if not poll_proxy or not pending_jobs:
-            return
-
-        attempts = 0
-        while pending_jobs and attempts < self.poll_attempts:
-            for ligand_id in list(pending_jobs.keys()):
-                job_id = pending_jobs[ligand_id]
-                try:
-                    result = poll_proxy(job_id, emit_audit=False)
-                except Exception as exc:
-                    print(f"[BoltzTool] Polling job {job_id} failed: {exc}")
-                    continue
-
-                entry = per_ligand.get(ligand_id)
-                if not entry:
-                    pending_jobs.pop(ligand_id, None)
-                    continue
-
-                status = (result.get("status") or "").lower()
-                entry["status"] = status or entry.get("status", "submitted")
-
-                if status == "completed":
-                    entry.update(
-                        {
-                            "affinity": result.get("affinity"),
-                            "confidence": result.get("confidence"),
-                            "outputs_dir": result.get("outputs_dir"),
-                            "cif_path": result.get("cif_path"),
-                        }
-                    )
-                    print(f"[BoltzTool] Boltz job {job_id} completed for ligand '{ligand_id}'.")
-                    pending_jobs.pop(ligand_id, None)
-                elif status == "failed":
-                    entry.update(
-                        {
-                            "error": result.get("error", "Boltz job failed on HPC"),
-                            "outputs_dir": result.get("outputs_dir"),
-                        }
-                    )
-                    print(f"[BoltzTool] Boltz job {job_id} failed for ligand '{ligand_id}'.")
-                    pending_jobs.pop(ligand_id, None)
-                else:
-                    entry["message"] = f"Boltz job {job_id} status: {status or 'pending'}"
-
-            if pending_jobs:
-                time.sleep(self.poll_interval)
-                attempts += 1
-
-        if pending_jobs:
-            print(
-                f"[BoltzTool] Timeout reached waiting for {len(pending_jobs)} Celery Boltz job(s) to finish."
-            )
 
     def _pick_ligand_id(self, used: set[str]) -> str:
         """Pick a ligand chain ID that doesn't collide with polymer IDs."""
@@ -706,7 +614,7 @@ class BoltzTool(BaseTool):
                 protein_entry["protein"]["modifications"] = poly.modifications
             entries.append(protein_entry)
         return entries
-    
+
     @staticmethod
     def _affinity_yaml(
         protein_sequences: List[Dict[str, Any]],
@@ -718,7 +626,7 @@ class BoltzTool(BaseTool):
         doc: Dict[str, Any] = {
             "version": 1,
             "sequences": [
-                *protein_sequences, 
+                *protein_sequences,
                 {"ligand": {"id": ligand_chain_id, "smiles": str(ligand_smiles)}}
             ],
             "properties": [{"affinity": {"binder": ligand_chain_id}}],
@@ -909,84 +817,10 @@ class BoltzTool(BaseTool):
             ensure_ascii=False,
         )
 
-    # -------------------------------------------------------------------------
-    # Celery Mode: Run implementation
-    # -------------------------------------------------------------------------
-
-    def _run_celery_mode(self, data: BoltzInput) -> str:
-        """Run Boltz affinity submission via Celery/SLURM."""
-        try:
-            from server.tasks.slurm import submit_boltz_job, poll_boltz_job_once
-        except ImportError as exc:
-            raise ToolException(
-                "Boltz submission Celery tasks are unavailable; install `server.tasks.slurm`."
-            ) from exc
-
-        protein_entries = self._protein_entries_from_polymers(data.polymers)
-        ligand_chain_id = self._pick_ligand_id(self._collect_used_chain_ids(data.polymers))
-
-        per_ligand: Dict[str, Any] = {}
-        pending_jobs: Dict[str, str] = {}
-        
-        import uuid
-        for ligand_id, smiles in data.ligands.items():
-            print(f"[BoltzTool:Celery] Preparing submission for ligand '{ligand_id}'.")
-            yaml_text = self._affinity_yaml(
-                protein_sequences=protein_entries,
-                ligand_smiles=smiles,
-                ligand_chain_id=ligand_chain_id,
-                constraints=data.constraints,
-                templates=data.templates,
-            )
-
-            job_id = str(uuid.uuid4())
-            print(f"[BoltzTool:Celery] Submitting ligand '{ligand_id}' via Celery task (Async). Job ID: {job_id}")
-
-            task = submit_boltz_job.delay(yaml_text, job_id=job_id)
-
-            per_ligand[ligand_id] = {
-                "job_id": job_id,
-                "celery_task_id": task.id,
-                "status": "submitted",
-                "message": f"Job submitted to HPC queue. Results will be available in /data/runs/{job_id}/artifacts/boltz_cifs"
-            }
-            pending_jobs[ligand_id] = job_id
-
-        if pending_jobs:
-            self._wait_for_celery_jobs(pending_jobs, per_ligand, poll_boltz_job_once)
-
-        return json.dumps(
-            {
-                "count": len(per_ligand),
-                "base_url": self.base_url,
-                "ligand_chain_id": ligand_chain_id,
-                "execution_mode": "celery",
-                "per_ligand": per_ligand,
-            },
-            ensure_ascii=False,
-        )
-
     def _run(self, **kwargs) -> str:
-        """Run Boltz affinity submission for multiple ligands (sync)."""
-        data = BoltzInput.model_validate(kwargs)  # pydantic v2
-
-        print(f"[BoltzTool] Using execution mode: {self.execution_mode}")
-
-        if self.execution_mode == "api":
-            return self._run_api_mode(data)
-        else:
-            return self._run_celery_mode(data)
+        """Submit multiple ligands through the remote HTTP API."""
+        return self._run_api_mode(BoltzInput.model_validate(kwargs))
 
     async def _arun(self, **kwargs) -> str:
-        """Async run - uses async API mode for concurrent processing, falls back to sync for Celery."""
-        data = BoltzInput.model_validate(kwargs)
-
-        print(f"[BoltzTool:Async] Using execution mode: {self.execution_mode}")
-
-        if self.execution_mode == "api":
-            # Use async API mode for concurrent ligand processing
-            return await self._run_api_mode_async(data)
-        else:
-            # Celery mode doesn't have async implementation yet, use sync
-            print("[BoltzTool:Async] Celery mode running synchronously")
-            return self._run_celery_mode(data)
+        """Submit ligands concurrently through the remote HTTP API."""
+        return await self._run_api_mode_async(BoltzInput.model_validate(kwargs))
