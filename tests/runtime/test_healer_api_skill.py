@@ -309,9 +309,9 @@ def test_stream_total_deadline_including_empty_chunks(api, monkeypatch, chunks):
 
     def slow_chunks():
         for chunk in chunks:
-            now[0] += 16
+            now[0] += remote.READ_DEADLINE_SECONDS / 2 + 1
             yield chunk
-        now[0] = 31
+        now[0] = remote.READ_DEADLINE_SECONDS + 1
 
     reply.iter_content.return_value = slow_chunks()
     with pytest.raises(RuntimeError, match='request failed'):

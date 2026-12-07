@@ -77,10 +77,10 @@ def test_local_backend_filtering_counts_are_not_lost(monkeypatch):
     import sys
     spec=importlib.util.spec_from_file_location('healer_worker',ROOT/'healer/worker.py')
     worker=importlib.util.module_from_spec(spec);spec.loader.exec_module(worker)
-    class Tool:
-        def __init__(self, **kwargs):self._enumerator=SimpleNamespace(get_results=lambda **kw:[1,2,3])
-        def _run(self, **kwargs):return 'No molecules were generated that met the criteria.'
-    monkeypatch.setitem(sys.modules,'tools.healer_enumerator_tool',SimpleNamespace(HealerEnumeratorTool=Tool))
+    engine=SimpleNamespace(
+        create_enumerator=lambda **kwargs:SimpleNamespace(get_results=lambda **kw:[1,2,3]),
+        enumerate_molecules=lambda *args, **kwargs:{})
+    monkeypatch.setitem(sys.modules,'sable_runtime.healer_engine',engine)
     result=worker.run({'mode':'MoleculeHEALER','stock':'US_stock','reaction_tags':['all'],
         'max_bbs_per_frag':10,'max_total_products':8000,'starting_smiles':'CCO','n_compositions':100,'seed':42})
     assert result['products']==[]

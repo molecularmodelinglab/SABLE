@@ -1,0 +1,130 @@
+{
+  "versions": {
+    "mol-healer": "0.2.1",
+    "rdkit": "2026.3.5",
+    "pandas": "2.3.2"
+  },
+  "cases": [
+    {
+      "name": "molecule",
+      "payload": {
+        "starting_smiles": "CC(=O)Nc1ccccc1",
+        "mode": "MoleculeHEALER",
+        "stock": "test",
+        "reaction_tags": [
+          "all"
+        ],
+        "max_bbs_per_frag": 3,
+        "max_total_products": 8,
+        "n_compositions": 4,
+        "seed": 42
+      },
+      "expected": {
+        "products": [
+          "CC(=O)Nc1ccccc1",
+          "COC(=O)CNC(=O)CNc1cccc(-c2nc3ccccc3s2)c1",
+          "CC(=O)N1CCC(Nc2ccc(N)c(Cl)c2)CC1",
+          "COC(=O)CNC(=O)CNc1ccc(Oc2ncccn2)cc1",
+          "Cc1cc(C(C)Nc2cccc(-c3nc4ccccc4s3)c2)c(C)o1",
+          "COC(=O)CNC(=O)CNc1ccc(Br)cc1Cl",
+          "Cc1cc(C(C)Nc2ccc(Br)cc2Cl)c(C)o1"
+        ],
+        "source_count": 7,
+        "backend_filtered_count": 0,
+        "version": "0.2.1",
+        "row_count": 7,
+        "rows_digest": "525b1adf3794571fd85303bc9bef4d4dc3ee3ef4d125492d11766da0a997880e"
+      }
+    },
+    {
+      "name": "molecule_cap",
+      "payload": {
+        "starting_smiles": "CC(=O)Nc1ccccc1",
+        "mode": "MoleculeHEALER",
+        "stock": "test",
+        "reaction_tags": [
+          "all"
+        ],
+        "max_bbs_per_frag": 3,
+        "max_total_products": 2,
+        "n_compositions": 4,
+        "seed": 42
+      },
+      "expected": {
+        "products": [
+          "CC(=O)Nc1ccccc1",
+          "COC(=O)CNC(=O)CNc1cccc(-c2nc3ccccc3s2)c1"
+        ],
+        "source_count": 3,
+        "backend_filtered_count": 0,
+        "version": "0.2.1",
+        "row_count": 2,
+        "rows_digest": "4668204b4f4bd1791cf6c0815336e7d741f9830026fc56508ff28e4bf3e7b260"
+      }
+    },
+    {
+      "name": "site",
+      "payload": {
+        "starting_smiles": "Nc1ccccc1",
+        "mode": "SiteHEALER",
+        "stock": "test",
+        "reaction_tags": [
+          "all"
+        ],
+        "max_bbs_per_frag": 3,
+        "max_total_products": 8,
+        "n_compositions": 4,
+        "seed": 42,
+        "reactive_sites": [
+          0
+        ]
+      },
+      "expected": {
+        "products": [
+          "Nc1ccccc1",
+          "COC(=O)CNC(=O)CNc1ccccc1",
+          "CC(Nc1ccccc1)C(=O)Nc1ccccc1C(N)=O",
+          "Cn1cccc1C(=O)NC(=O)CNc1ccccc1",
+          "O=C(CNc1ccccc1)N1CCN(S(=O)(=O)c2ccccc2)CC1",
+          "CC(Nc1ccccc1)C(=O)N(CCc1ccccc1)Cc1ccccc1",
+          "CCOc1ccc(N=C(CNc2ccccc2)Nc2ccc(OCC)cc2)cc1",
+          "Cc1ccc(CNC(=O)c2ccccc2NC(=O)CNc2ccccc2)cc1"
+        ],
+        "source_count": 9,
+        "backend_filtered_count": 0,
+        "version": "0.2.1",
+        "row_count": 8,
+        "rows_digest": "501911714e5f0963354af7d1aea37f6c0aa2757035051c317767d4754086279b"
+      }
+    },
+    {
+      "name": "fragment",
+      "payload": {
+        "starting_smiles": "CC(=O)O.Nc1ccccc1",
+        "mode": "FragmentHEALER",
+        "stock": "test",
+        "reaction_tags": [
+          "all"
+        ],
+        "max_bbs_per_frag": 3,
+        "max_total_products": 8,
+        "n_compositions": 4,
+        "seed": 42
+      },
+      "expected": {
+        "products": [
+          "CC(=O)O.Nc1ccccc1",
+          "CC(=O)N1CCC(Nc2ccc(N)c(Cl)c2)CC1",
+          "Cc1cc(C(C)Nc2ccc(Oc3ncccn3)cc2)c(C)o1",
+          "Cc1cc(C(C)Nc2ccc(Br)cc2Cl)c(C)o1",
+          "Cc1cc(C(C)Nc2cccc(-c3nc4ccccc4s3)c2)c(C)o1"
+        ],
+        "source_count": 5,
+        "backend_filtered_count": 0,
+        "version": "0.2.1",
+        "row_count": 5,
+        "rows_digest": "08899484bf44cbc3eb92520184abe473174610b6a4692dcc5ab19673769aeddd"
+      }
+    }
+  ]
+}

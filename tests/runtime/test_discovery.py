@@ -28,7 +28,7 @@ def setup(tmp_path):
     reg = registry()
     ledger = Ledger(tmp_path / 'science.sqlite')
     ledger.create_campaign('science', 'alice', Budget(max_actions=24, max_units=32))
-    versions = {'healer': '1.2.0', 'baybe': '1.2.1', 'rdkit-descriptors': '1.3.0'}
+    versions = {'healer': '1.2.1', 'baybe': '1.2.1', 'rdkit-descriptors': '1.3.0'}
     grants = {(name, version, op.id) for name, version in versions.items()
               for op in reg.get(name, version).manifest.operations}
     executor = Executor(reg, ledger, grants={'alice': grants})
