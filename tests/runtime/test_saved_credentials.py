@@ -84,6 +84,32 @@ def test_revoked_key_before_submit_leaves_job_queued_and_locally_cancellable(run
     assert r.jobs.drive('campaign', job, 'alice', cancel=True)['status'] == 'cancelled'
 
 
+def test_saved_store_rechecks_owner_and_status_before_decrypting():
+    owner, other_owner, credential_id = uuid4(), uuid4(), uuid4()
+    record = SimpleNamespace(status='active', provider='boltz_platform', encrypted_secret=b'encrypted')
+    records = {(credential_id, owner): record}
+    session = Mock(); session.__enter__ = Mock(return_value=session); session.__exit__ = Mock(return_value=False)
+    service = Mock()
+    service.get_owned.side_effect = lambda db, key, user: records.get((key, user))
+    service.decrypt.return_value = 'private-token'
+    store = SavedCredentials(lambda: session, service)
+
+    secret = store.resolve(str(owner), 'boltz_platform', str(credential_id))
+    assert isinstance(secret, SecretStr)
+    assert secret.get_secret_value() == 'private-token'
+    service.get_owned.assert_called_once_with(session, credential_id, owner)
+    with pytest.raises(PermissionError):
+        store.resolve(str(other_owner), 'boltz_platform', str(credential_id))
+    service.get_owned.assert_called_with(session, credential_id, other_owner)
+
+    record.status = 'revoked'
+    with pytest.raises(PermissionError):
+        store.resolve(str(owner), 'boltz_platform', str(credential_id))
+    service.get_owned.assert_called_with(session, credential_id, owner)
+    assert service.get_owned.call_count == 3
+    service.decrypt.assert_called_once_with(b'encrypted')
+
+
 @pytest.mark.parametrize('status,provider,missing', [('invalid','boltz_platform',False), ('active','other',False), ('active','boltz_platform',True)])
 def test_saved_store_requires_owned_active_matching_provider(status, provider, missing):
     owner, credential_id = uuid4(), uuid4()

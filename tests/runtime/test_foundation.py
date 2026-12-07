@@ -138,34 +138,6 @@ def test_external_schema_references_are_rejected(tmp_path):
         SkillRegistry().install(package)
 
 
-def test_credential_bridge_enforces_owner_provider_and_status():
-    from contextlib import contextmanager
-    from types import SimpleNamespace
-    from sable_runtime.credentials import ProviderCredentialResolver
-    record = SimpleNamespace(status='active', provider='boltz_platform', encrypted_secret=b'encrypted')
-    calls = []
-    @contextmanager
-    def sessions():
-        yield 'db'
-    class Service:
-        def get_owned(self, db, credential_id, owner):
-            calls.append((db, credential_id, owner))
-            return record
-        def decrypt(self, encrypted):
-            assert encrypted == b'encrypted'
-            return 'private-token'
-    resolver = ProviderCredentialResolver(sessions, Service(),
-                                         {('alice', 'provider-token'): ('record-id', 'boltz_platform')})
-    assert resolver('alice', 'provider-token').get_secret_value() == 'private-token'
-    assert calls == [('db', 'record-id', 'alice')]
-    with pytest.raises(PermissionError):
-        resolver('bob', 'provider-token')
-    for status, provider in [('invalid', 'boltz_platform'), ('active', 'other')]:
-        record.status, record.provider = status, provider
-        with pytest.raises(PermissionError):
-            resolver('alice', 'provider-token')
-
-
 def test_unit_budget_and_missing_service(runtime):
     package, _, ledger, _, action = runtime
     manifest = json.loads((package / 'manifest.json').read_text())
