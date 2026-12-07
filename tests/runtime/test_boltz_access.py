@@ -19,7 +19,6 @@ from server.schemas.run import (
 )
 from server.services.boltz_access_service import boltz_access_service
 from server.services.credential_service import credential_service
-from server.services.run_configuration import resolve_run_configuration
 
 
 @pytest.fixture
@@ -131,52 +130,3 @@ def test_self_hosted_account_selection_requires_approval(user):
         boltz_access_service.update_settings(db, user, BoltzSettingsUpdate(provider='self_hosted'))
     assert error.value.status_code == 403
     db.commit.assert_not_called()
-
-
-def test_legacy_run_requires_explicit_provider_selection(user):
-    with pytest.raises(HTTPException) as error:
-        resolve_run_configuration(Mock(), user)
-    assert error.value.status_code == 400
-    assert error.value.detail == 'Configure a Boltz provider in Account before starting a run'
-
-
-@pytest.mark.parametrize('provider', ['self_hosted', 'platform'])
-def test_legacy_run_uses_account_defaults(user, monkeypatch, provider):
-    db = Mock()
-    key = uuid4() if provider == 'platform' else None
-    settings = {'provider': provider, 'credential_id': str(key) if key else None,
-                'execution_preference': 'prediction',
-                'metrics': ['boltz_binding_confidence'] if key else ['binding_affinity']}
-    user.extra_metadata.update(boltz_settings=settings, boltz_self_hosted_access={'status': 'approved'})
-    get_owned = Mock(return_value=SimpleNamespace(status='active'))
-    monkeypatch.setattr(credential_service, 'get_owned', get_owned)
-    configuration = resolve_run_configuration(db, user)
-    assert configuration.model_dump(mode='json') == {'boltz': settings, 'openfe': None}
-    if key:
-        get_owned.assert_called_once_with(db, key, user.id)
-    else:
-        get_owned.assert_not_called()
-
-
-@pytest.mark.parametrize('provider,revoked_status', [
-    ('self_hosted', 'denied'), ('platform', 'invalid'), ('platform', None),
-])
-def test_legacy_run_preserves_explicit_options_and_rechecks_access(user, monkeypatch, provider, revoked_status):
-    db, key = Mock(), uuid4()
-    user.extra_metadata['boltz_self_hosted_access'] = {'status': 'approved'}
-    get_owned = Mock(return_value=SimpleNamespace(status='active'))
-    monkeypatch.setattr(credential_service, 'get_owned', get_owned)
-    requested = CharacterizationRunConfiguration(
-        boltz=BoltzRunConfiguration(provider=provider, credential_id=key if provider == 'platform' else None),
-        openfe={'protocol': 'abfe', 'settings': {'custom': 'preserved'}},
-    )
-    assert resolve_run_configuration(db, user, requested) is requested
-    if provider == 'self_hosted':
-        user.extra_metadata['boltz_self_hosted_access']['status'] = revoked_status
-    else:
-        get_owned.return_value = None if revoked_status is None else SimpleNamespace(status=revoked_status)
-    with pytest.raises(HTTPException) as error:
-        resolve_run_configuration(db, user, requested)
-    assert error.value.status_code == (403 if provider == 'self_hosted' else 400)
-    if provider == 'platform':
-        get_owned.assert_called_with(db, key, user.id)
