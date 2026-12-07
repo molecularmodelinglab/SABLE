@@ -82,8 +82,15 @@ def test_two_rounds_three_candidates_and_final_ranking(binding):
         assert r.execute(r.backend,'screen',f'screen-{round}',{'source_action_id':f'recommend-{round}','proteins':[{'chain_id':'A','sequence':'MACK'}]})==receipt
         for job in jobs:r.service.jobs.drive(r.campaign,job['id'],'alice')
         assert f'screen-{round}' not in resolved_job_results(r.service.jobs.list(r.campaign,'alice'))
-        r.clock[0]+=20
-        for job in jobs:r.service.jobs.drive(r.campaign,job['id'],'alice')
+        # Provider admission can serialize molecule jobs; finish the batch
+        # before requesting another optimization round.
+        for _ in range(2 * len(jobs)):
+            r.clock[0]+=20
+            for job in jobs:r.service.jobs.drive(r.campaign,job['id'],'alice')
+            completed=[j for j in r.service.jobs.list(r.campaign,'alice') if j['action']==f'screen-{round}']
+            if all(job['status']=='succeeded' for job in completed):
+                break
+        assert all(job['status']=='succeeded' for job in completed)
         refs.append(f'screen-{round}')
     report=r.execute('baybe','rank','ranking',{'library_action_id':'library','measurement_action_ids':refs,'targets':[target],'strategy':'single'})
     assert report['evaluated_candidates']==6
