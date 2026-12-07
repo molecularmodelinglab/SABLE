@@ -32,14 +32,14 @@ services:
       ENVIRONMENT: concurrency
       DATABASE_URL: postgresql://concurrency:disposable-test-only@postgres:5432/sable_concurrency
       REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-      CELERY_RESULT_BACKEND: redis://redis:6379/2
       SABLE_DATA_ROOT: /suite/data
       SABLE_STORAGE_BACKEND: local
       SECRET_KEY: concurrency-tests-not-a-production-secret
       LLM_PROVIDER: disabled
     volumes:
       - ../../server:/suite/server:ro
+      - ../../sable_runtime:/suite/sable_runtime:ro
+      - ../../skills:/suite/skills:ro
       - ../../migrations:/suite/migrations:ro
       - ../../alembic.ini:/suite/alembic.ini:ro
       - .:/suite/tests/concurrency:ro

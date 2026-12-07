@@ -1,5 +1,4 @@
-# Isolated API/task dependencies; chemistry execution is replaced at test boundaries.
-celery==5.6.0
+# Isolated historical API/storage dependencies.
 alembic==1.16.5
 anyio==4.10.0
 fastapi==0.115.5
@@ -18,3 +17,5 @@ cryptography==50.0.1
 pytest==8.3.4
 pytest-timeout==2.3.1
 uvicorn==0.32.1
+jsonschema==4.25.1
+PyYAML==6.0.2

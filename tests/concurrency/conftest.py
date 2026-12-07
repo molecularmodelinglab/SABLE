@@ -3,8 +3,6 @@ import importlib
 import json
 import os
 from pathlib import Path
-import sys
-from types import ModuleType
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -19,28 +17,6 @@ if (
 ):
     raise pytest.UsageError("Run concurrency tests with their isolated compose.yml, not the ordinary suite")
 
-
-def unavailable(*args, **kwargs):
-    raise AssertionError("Unexpected external workflow/provider execution")
-
-
-class DisabledExtractor:
-    def __init__(self, **kwargs):
-        pass
-
-    def __getattr__(self, name):
-        return unavailable
-
-
-# Replace only heavy external execution boundaries, not application modules.
-for name, exports in {
-    "run_workflow": {"WorkflowRunner": unavailable},
-    "nodes.extract_arguments_hybrid": {"HybridArgumentExtractor": DisabledExtractor},
-    "utils.llm_factory": {"get_llm_client": lambda: None},
-}.items():
-    module = ModuleType(name)
-    module.__dict__.update(exports)
-    sys.modules[name] = module
 
 from server.database import Base, SessionLocal, engine
 
