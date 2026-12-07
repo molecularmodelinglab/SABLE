@@ -5,23 +5,8 @@ import {
   LoginResponse,
   RegisterRequest,
   RegisterResponse,
-  Session,
   SessionListResponse,
-  PasswordResetInitiateRequest,
-  PasswordResetInitiateResponse,
-  PasswordResetConfirmRequest,
-  ApiMessageResponse,
 } from './types/session'
-import {
-  ConversationConfirmRequest,
-  ConversationCreateRunResponse,
-  ConversationMessageRequest,
-  ConversationResponse,
-  ConversationStartRequest,
-} from './types/conversation'
-import { Experiment, ExperimentListResponse } from './types/experiment'
-import { AuditEvent, AuditEventsResponse } from './types/audit'
-import { AnalyticsSummary, HealthCheck } from './types/analytics'
 import { AdminAnalyticsSummary } from './types/admin'
 
 export const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:8000'
@@ -83,21 +68,6 @@ export type BoltzMetric =
   | 'boltz_optimization_score'
   | 'boltz_structure_confidence'
 
-export type CreateRunRequest = {
-  prompt: string
-  max_iterations?: number
-  batch_size?: number
-  note?: string
-  characterization?: {
-    boltz: {
-      provider: BoltzProvider
-      credential_id?: string
-      execution_preference: BoltzExecutionPreference
-      metrics: BoltzMetric[]
-    }
-  }
-}
-
 export type ProviderCredential = {
   id: string
   provider: string
@@ -113,12 +83,6 @@ export type ProviderCredentialCreate = {
   provider?: 'boltz_platform'
   name: string
   api_key: string
-  validate?: boolean
-}
-
-export type ProviderCredentialUpdate = {
-  name?: string
-  api_key?: string
   validate?: boolean
 }
 
@@ -179,17 +143,17 @@ export type GenerateRunPlotsResponse = {
 
 async function request<T>(path: string, init?: RequestInit, parse: 'json' | 'text' = 'json'): Promise<T> {
   const headers = new Headers(init?.headers || {})
-  
+
   // Add authorization token if available
   if (accessToken) {
     headers.set('Authorization', `Bearer ${accessToken}`)
   }
-  
+
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers,
   })
-  
+
   if (!res.ok) {
     const body = await res.text()
     let message = body || res.statusText
@@ -208,27 +172,6 @@ async function request<T>(path: string, init?: RequestInit, parse: 'json' | 'tex
     return undefined as T
   }
   return res.json() as Promise<T>
-}
-
-export async function createRun(
-  input: CreateRunRequest | string,
-  max_iterations?: number,
-  batch_size?: number,
-  note?: string
-): Promise<RunInfo> {
-  const payload = typeof input === 'string'
-    ? { prompt: input, max_iterations, batch_size, note }
-    : input
-  return request<RunInfo>('/runs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-}
-
-export async function listRuns(): Promise<RunInfo[]> {
-  const data = await request<{ runs: RunInfo[] }>('/runs')
-  return data.runs
 }
 
 export async function getRun(id: string): Promise<RunInfo> {
@@ -250,17 +193,6 @@ export async function createProviderCredential(
 ): Promise<ProviderCredential> {
   return request<ProviderCredential>('/provider-credentials', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-}
-
-export async function updateProviderCredential(
-  id: string,
-  payload: ProviderCredentialUpdate
-): Promise<ProviderCredential> {
-  return request<ProviderCredential>(`/provider-credentials/${id}`, {
-    method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
@@ -317,10 +249,6 @@ export async function listAdminRuns(limit = 100, offset = 0): Promise<RunInfo[]>
   params.set('offset', offset.toString())
   const data = await request<{ runs: RunInfo[] }>(`/admin/runs?${params}`)
   return data.runs
-}
-
-export async function getAdminRun(id: string): Promise<RunInfo> {
-  return request<RunInfo>(`/admin/runs/${id}`)
 }
 
 export async function getCheckpoints(id: string): Promise<string[]> {
@@ -442,64 +370,6 @@ export async function logout(): Promise<void> {
   clearAccessToken()
 }
 
-export async function requestPasswordReset(
-  req: PasswordResetInitiateRequest
-): Promise<PasswordResetInitiateResponse> {
-  return request<PasswordResetInitiateResponse>('/auth/forgot-password', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req),
-  })
-}
-
-export async function confirmPasswordReset(req: PasswordResetConfirmRequest): Promise<ApiMessageResponse> {
-  const response = await request<ApiMessageResponse>('/auth/reset-password', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req),
-  })
-  clearAccessToken()
-  return response
-}
-
-// ==================== Conversation Assistant ====================
-
-export async function startConversation(req?: ConversationStartRequest): Promise<ConversationResponse> {
-  return request<ConversationResponse>('/conversations', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req ?? {}),
-  })
-}
-
-export async function sendConversationMessage(
-  conversationId: string,
-  req: ConversationMessageRequest
-): Promise<ConversationResponse> {
-  return request<ConversationResponse>(`/conversations/${conversationId}/message`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req),
-  })
-}
-
-export async function confirmConversation(
-  conversationId: string,
-  req: ConversationConfirmRequest
-): Promise<ConversationCreateRunResponse> {
-  return request<ConversationCreateRunResponse>(`/conversations/${conversationId}/confirm`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req),
-  })
-}
-
-export async function abandonConversation(conversationId: string): Promise<{ message: string }> {
-  return request<{ message: string }>(`/conversations/${conversationId}`, {
-    method: 'DELETE',
-  })
-}
-
 export async function getCurrentUser(): Promise<AuthUser> {
   return request<AuthUser>('/auth/me')
 }
@@ -518,71 +388,6 @@ export async function getAuthProfile(): Promise<AuthProfile> {
     user,
     session: sessionList.sessions[0] ?? null,
   }
-}
-
-
-// ==================== Experiment Management ====================
-
-export async function getExperiment(experimentId: string): Promise<Experiment> {
-  return request<Experiment>(`/experiments/${experimentId}`)
-}
-
-export async function listExperiments(status?: string, limit = 50): Promise<Experiment[]> {
-  const params = new URLSearchParams()
-  if (status) params.set('status', status)
-  params.set('limit', limit.toString())
-  
-  const data = await request<ExperimentListResponse>(`/experiments?${params}`)
-  return data.experiments
-}
-
-export async function getExperimentByRun(runId: string): Promise<Experiment> {
-  return request<Experiment>(`/experiments/run/${runId}`)
-}
-
-export async function getFailedExperiments(limit = 20): Promise<Experiment[]> {
-  const data = await request<ExperimentListResponse>(`/experiments/failed?limit=${limit}`)
-  return data.experiments
-}
-
-
-// ==================== Audit Logging ====================
-
-export async function getAuditEvents(
-  startDate?: string,
-  endDate?: string,
-  eventType?: string,
-  limit = 100
-): Promise<AuditEvent[]> {
-  const params = new URLSearchParams()
-  if (startDate) params.set('start_date', startDate)
-  if (endDate) params.set('end_date', endDate)
-  if (eventType) params.set('event_type', eventType)
-  params.set('limit', limit.toString())
-  
-  const data = await request<AuditEventsResponse>(`/audit/events?${params}`)
-  return data.events
-}
-
-export async function getUserActivity(limit = 50): Promise<AuditEvent[]> {
-  const data = await request<AuditEventsResponse>(`/audit/activity?limit=${limit}`)
-  return data.events
-}
-
-export async function getSecurityEvents(limit = 50): Promise<AuditEvent[]> {
-  const data = await request<AuditEventsResponse>(`/audit/security?limit=${limit}`)
-  return data.events
-}
-
-
-// ==================== Analytics ====================
-
-export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
-  return request<AnalyticsSummary>('/analytics/summary')
-}
-
-export async function getHealthCheck(): Promise<HealthCheck> {
-  return request<HealthCheck>('/health')
 }
 
 

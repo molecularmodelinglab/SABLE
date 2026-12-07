@@ -49,23 +49,3 @@ export interface RegisterRequest {
 }
 
 export type RegisterResponse = AuthUser;
-
-export interface PasswordResetInitiateRequest {
-  email: string;
-}
-
-export interface PasswordResetInitiateResponse {
-  message: string;
-  success: boolean;
-  reset_token?: string | null;
-}
-
-export interface PasswordResetConfirmRequest {
-  token: string;
-  new_password: string;
-}
-
-export interface ApiMessageResponse {
-  message: string;
-  success: boolean;
-}
