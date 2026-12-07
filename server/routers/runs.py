@@ -1,44 +1,30 @@
-"""Run management API endpoints."""
+"""Read-only historical run APIs and explicit retirement responses."""
 
-import asyncio
 import json
-import os
 from pathlib import Path
-from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Deque, List
 from collections import deque
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
-from redis.exceptions import RedisError
 from sqlalchemy.orm import Session as DBSession
 
-from server.database import get_db, get_db_context
+from server.database import get_db
 from server.models.user import User
 from server.auth.dependencies import get_current_user, get_current_active_user
-from server.schemas import RunCreateRequest, RunInfo, RunList
+from server.schemas.run import RunInfo, RunList
 from server.storage import (
-    ensure_run_dirs,
     results_json_path,
     summary_txt_path,
     run_dir,
     checkpoint_path,
     list_run_checkpoints,
-    sync_run,
-    delete_run_data,
 )
 from server.services.run_service import run_service
-from server.services.run_queue import add_queue_details
 from server.services.cache_service import cache_service
-from server.experiment_logger import experiment_logger
 from server.audit import audit_logger, AuditEventType, AuditSeverity
-from server.models.session import Session as SessionModel
 from server.models.provider_job import ProviderJob
 from server.schemas.provider_job import ProviderJobResponse
-from server.services.run_events import run_event_hub
-from server.services.sse import EventStreamResponse
-from server.services.run_scheduler import run_scheduler
-from server.services.run_configuration import resolve_run_configuration
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
@@ -91,26 +77,6 @@ def _resolve_plot_path(run_id: str, relative_path: str) -> Path:
     return target
 
 
-def _find_workflow_checkpoint(run_id: str) -> Path | None:
-    """Find the best workflow checkpoint JSON to use for plot generation."""
-    checkpoints_dir = run_dir(run_id) / "checkpoints"
-    if not checkpoints_dir.exists() or not checkpoints_dir.is_dir():
-        return None
-
-    final_candidates = sorted(checkpoints_dir.glob("workflow_*_final.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    if final_candidates:
-        return final_candidates[0]
-
-    workflow_candidates = sorted(checkpoints_dir.glob("workflow_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    if workflow_candidates:
-        return workflow_candidates[0]
-
-    json_candidates = sorted(checkpoints_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    if json_candidates:
-        return json_candidates[0]
-
-    return None
-
 def check_run_authorization(run_id: str, user: User, db: DBSession) -> RunInfo:
     """
     Check if user has access to a run.
@@ -136,7 +102,7 @@ def check_run_authorization(run_id: str, user: User, db: DBSession) -> RunInfo:
         # Verify user ownership from cache or admin status
         if is_admin or cached_run.get("user_id") == str(user.id):
             # Convert dict back to RunInfo
-            info = RunInfo(**cached_run)
+            info = RunInfo(**{**cached_run, "queue_reason": None, "queue_retry_at": None})
             info.username = user.username
             return info
         else:
@@ -176,122 +142,10 @@ def check_run_authorization(run_id: str, user: User, db: DBSession) -> RunInfo:
     return info
 # ==================== API Endpoints ====================
 
-@router.post("", response_model=RunInfo)
-def create_run(
-    req: RunCreateRequest,
-    request: Request,
-    current_user: User = Depends(get_current_active_user),
-    db: DBSession = Depends(get_db)
-):
-    """
-    Persist and schedule a single-prompt run; workflow execution stays in Celery.
-
-    Synchronous database, storage, and dispatch work runs in FastAPI's worker pool.
-    Requires authentication.
-    """
-    characterization = resolve_run_configuration(
-        db,
-        current_user,
-        req.characterization,
-    )
-
-    # Include microseconds to avoid collisions
-    run_id = f"run_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
-    paths = ensure_run_dirs(run_id)
-    (Path(paths["inputs"]) / "prompt.txt").write_text(req.prompt)
-    note = req.note.strip() if req.note else None
-    if note:
-        (Path(paths["inputs"]) / "note.txt").write_text(note)
-    sync_run(run_id)
-
-    # Create run in database
-    session = db.query(SessionModel).filter(
-        SessionModel.user_id == current_user.id,
-        SessionModel.is_active == True
-    ).order_by(SessionModel.created_at.desc()).first()
-
-    if not session:
-        now = datetime.now(timezone.utc)
-        session = SessionModel(
-            user_id=current_user.id,
-            token=f"run-session-{datetime.now().strftime('%Y%m%d%H%M%S%f')}",
-            ip_address=request.client.host if request.client else None,
-            user_agent=request.headers.get("user-agent"),
-            created_at=now,
-            last_activity=now,
-            expires_at=now + timedelta(hours=24),
-            is_active=True,
-            extra_metadata={"source": "run_api"},
-        )
-        db.add(session)
-        db.flush()
-
-    extra_metadata = {
-        "paths": paths,
-        "max_iterations": req.max_iterations,
-        "batch_size": req.batch_size,
-        "characterization": characterization.model_dump(mode="json"),
-    }
-
-    run_model = run_service.create_run(
-        db=db,
-        run_id=run_id,
-        user_id=current_user.id,
-        session_id=session.id,
-        prompt=req.prompt,
-        starting_molecules=[],
-        note=note,
-        extra_metadata=extra_metadata,
-    )
-
-    # Create experiment record
-    experiment = experiment_logger.create_experiment(
-        run_id=run_id,
-        session_id=str(session.id),
-        user_id=str(current_user.id),
-        username=current_user.username,
-        prompt=req.prompt,
-        parameters={
-            "max_iterations": req.max_iterations,
-            "batch_size": req.batch_size,
-        },
-        notes=note,
-    )
-
-    # Persist experiment identifier on the run metadata
-    updated_metadata = dict(run_model.extra_metadata or {})
-    updated_metadata["experiment_id"] = experiment.id
-    run_model.extra_metadata = updated_metadata
-    db.commit()
-    db.refresh(run_model)
-
-    # Log in audit trail
-    audit_logger.log(
-        event_type=AuditEventType.EXPERIMENT_CREATED,
-        message=f"Created experiment for run {run_id}",
-        user_id=str(current_user.id),
-        username=current_user.username,
-        experiment_id=experiment.id,
-        run_id=run_id,
-        ip_address=request.client.host if request.client else None,
-        details={"prompt": req.prompt[:100]}
-    )
-
-    run_scheduler.submit_run(run_id)
-
-    # Refresh run model with latest status
-    db.refresh(run_model)
-
-    metadata = run_model.extra_metadata or {}
-    paths = metadata.get("paths", {}) if isinstance(metadata, dict) else {}
-    info = run_service.run_to_info(run_model, paths=paths)
-    info.username = current_user.username
-    add_queue_details(db, [info])
-
-    cache_service.cache_run(run_id, info.model_dump())
-    cache_service.invalidate_user_runs_list(str(current_user.id))
-
-    return info
+@router.post("")
+def create_run(current_user: User = Depends(get_current_active_user)):
+    """Old run creation is retired; campaigns provide current execution."""
+    raise HTTPException(410, "Legacy run creation is retired. Start a campaign at /v2/campaigns.")
 
 
 @router.get("", response_model=RunList)
@@ -309,7 +163,7 @@ def list_runs(
         cached_runs = cache_service.get_cached_user_runs_list(user_id)
         if cached_runs:
             # Convert cached data back to RunInfo objects
-            user_runs = [RunInfo(**run_data) for run_data in cached_runs]
+            user_runs = [RunInfo(**{**run_data, "queue_reason": None, "queue_retry_at": None}) for run_data in cached_runs]
             return RunList(runs=user_runs)
 
     # Cache miss or non-default pagination - fetch from database
@@ -329,7 +183,6 @@ def list_runs(
         info.username = current_user.username
         user_runs.append(info)
 
-    add_queue_details(db, user_runs)
     sorted_runs = sorted(user_runs, key=lambda r: r.created_at, reverse=True)
 
     # Cache the result for first page
@@ -350,7 +203,6 @@ def get_run(
 ):
     """Get detailed information about a specific run."""
     info = check_run_authorization(run_id, current_user, db)
-    add_queue_details(db, [info])
     return info
 
 
@@ -371,68 +223,22 @@ def list_run_provider_jobs(
 def sse_events(
     run_id: str,
     current_user: User = Depends(get_current_user),
-    db: DBSession = Depends(get_db)
+    db: DBSession = Depends(get_db),
 ):
-    """Authorized, live-only progress; reconnects do not replay missed events."""
+    """Stop obsolete EventSource clients; stored events remain at /logs."""
     check_run_authorization(run_id, current_user, db)
-    # Streaming outlives request setup; do not retain its database connection.
-    db.close()
-
-    if os.getenv("ENVIRONMENT") == "testing":
-        return Response(status_code=200)
-
-    async def stream():
-        try:
-            async with run_event_hub.subscribe(run_id) as events:
-                yield f"retry: 3000\nevent: hello\ndata: {json.dumps({'run_id': run_id})}\n\n"
-                while True:
-                    try:
-                        event = await asyncio.wait_for(
-                            events.get(), timeout=run_event_hub.heartbeat_seconds,
-                        )
-                    except asyncio.TimeoutError:
-                        yield ": heartbeat\n\n"
-                        continue
-                    if event is None:
-                        break
-                    yield f"data: {json.dumps(event)}\n\n"
-        except (RedisError, OSError):
-            # EventSource retries; ordinary status/log polling remains available.
-            yield "retry: 3000\n\n"
-
-    return EventStreamResponse(stream())
+    return Response(status_code=204)
 
 
 @router.delete("/{run_id}")
-def delete_run(
+@router.post("/{run_id}/artifacts/plots/generate")
+def retired_run_mutation(
     run_id: str,
     current_user: User = Depends(get_current_user),
-    db: DBSession = Depends(get_db)
+    db: DBSession = Depends(get_db),
 ):
-    """Delete a run and all its associated data."""
-    info = check_run_authorization(run_id, current_user, db)
-
-    # Log deletion
-    audit_logger.log(
-        event_type=AuditEventType.DATA_DELETE,
-        message=f"User {current_user.username} deleted run {run_id}",
-        user_id=str(current_user.id),
-        username=current_user.username,
-        run_id=run_id,
-        resource_type="run",
-        resource_id=run_id
-    )
-
-    # Delete from database
-    run_service.delete_run(db, run_id, str(current_user.id))
-
-    # Invalidate caches
-    cache_service.invalidate_run(run_id)
-    cache_service.invalidate_user_runs_list(str(current_user.id))
-
-    delete_run_data(run_id)
-
-    return {"deleted": True}
+    check_run_authorization(run_id, current_user, db)
+    raise HTTPException(410, "Historical runs are read-only. Start new work in Campaigns.")
 
 
 @router.get("/{run_id}/checkpoints")
@@ -543,51 +349,6 @@ def get_plot(
     check_run_authorization(run_id, current_user, db)
     target = _resolve_plot_path(run_id, plot_path)
     return FileResponse(str(target), media_type="text/html")
-
-
-@router.post("/{run_id}/artifacts/plots/generate")
-def generate_plots(
-    run_id: str,
-    current_user: User = Depends(get_current_user),
-    db: DBSession = Depends(get_db)
-):
-    """Generate extended workflow plots for a run from its workflow checkpoint."""
-    check_run_authorization(run_id, current_user, db)
-
-    checkpoint_path = _find_workflow_checkpoint(run_id)
-    if checkpoint_path is None:
-        raise HTTPException(404, "No workflow checkpoint JSON found for this run")
-
-    output_dir = run_dir(run_id) / "artifacts" / "plots"
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    try:
-        from utils.plot_workflow import load_workflow_json, plot_from_raw
-    except Exception as exc:
-        raise HTTPException(500, f"Plotting utility unavailable: {exc}") from exc
-
-    try:
-        raw = load_workflow_json(checkpoint_path)
-        result = plot_from_raw(
-            raw=raw,
-            outdir=output_dir,
-            dist_kind="box",
-            tsne_perplexity=30,
-            tsne_random_state=0,
-            generate_images=False,
-        )
-    except Exception as exc:
-        raise HTTPException(500, f"Failed to generate plots: {exc}") from exc
-
-    sync_run(run_id)
-    plots = _iter_plot_files(run_id)
-    return {
-        "generated": True,
-        "workflow_id": result.get("workflow_id"),
-        "checkpoint": checkpoint_path.name,
-        "output_dir": str(output_dir),
-        "plot_count": len(plots),
-    }
 
 
 @router.get("/{run_id}/logs")
