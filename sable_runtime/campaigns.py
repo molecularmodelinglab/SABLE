@@ -252,7 +252,19 @@ class CampaignService:
             # Deliberately omit internal lock/pending fields from model context.
             context = {key: compact(state[key]) for key in ('history', 'skills', 'loaded', 'results', 'turns', 'max_turns')}
             context['preferences'] = state.get('preferences', {})
-            context['budget'] = self.get(campaign_id, owner)['metrics']
+            metrics = self.get(campaign_id, owner)['metrics']
+            # UI counters are usage, not available balances. The current model
+            # decision has already consumed its step; tool usage is ledger-backed.
+            context['budget'] = {
+                'used_agent_steps': state['turns'], 'max_agent_steps': state['max_turns'],
+                'remaining_agent_steps': max(0, state['max_turns'] - state['turns']),
+                'used_tool_actions': metrics['tool_actions'],
+                'max_tool_actions': metrics['max_tool_actions'],
+                'remaining_tool_actions': max(0, metrics['max_tool_actions'] - metrics['tool_actions']),
+                'used_operation_units': metrics['operation_units'],
+                'max_operation_units': metrics['max_operation_units'],
+                'remaining_operation_units': max(0, metrics['max_operation_units'] - metrics['operation_units']),
+            }
             context['jobs'] = compact(self.jobs.list(campaign_id, owner))
             context['artifacts'] = self.artifacts.list(campaign_id, owner)
             decision = Decision.model_validate(model.decide(context))
