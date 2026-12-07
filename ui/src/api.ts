@@ -133,14 +133,6 @@ export type RunPlotArtifact = {
   size_bytes: number
 }
 
-export type GenerateRunPlotsResponse = {
-  generated: boolean
-  workflow_id?: string
-  checkpoint: string
-  output_dir: string
-  plot_count: number
-}
-
 async function request<T>(path: string, init?: RequestInit, parse: 'json' | 'text' = 'json'): Promise<T> {
   const headers = new Headers(init?.headers || {})
 
@@ -304,12 +296,6 @@ export function getRunPlotUrl(id: string, plotPath: string): string {
   return url.toString()
 }
 
-export async function generateRunPlots(id: string): Promise<GenerateRunPlotsResponse> {
-  return request<GenerateRunPlotsResponse>(`/runs/${id}/artifacts/plots/generate`, {
-    method: 'POST',
-  })
-}
-
 export async function getRunLogs(id: string, limit = 500): Promise<RunEvent[]> {
   try {
     const data = await request<{ events: RunEvent[] }>(`/runs/${id}/logs?limit=${limit}`)
@@ -318,31 +304,6 @@ export async function getRunLogs(id: string, limit = 500): Promise<RunEvent[]> {
     return []
   }
 }
-
-export function openEventStream(id: string, onEvent: (evt: RunEvent) => void): () => void {
-  const base = API_BASE.replace(/\/$/, '')
-  const url = new URL(`${base}/runs/${id}/events`, window.location.origin)
-  const token = getAccessToken()
-  if (token) {
-    url.searchParams.set('access_token', token)
-  }
-  const es = new EventSource(url.toString())
-  es.onmessage = (e) => {
-    try {
-      const data = JSON.parse(e.data) as RunEvent
-      onEvent(data)
-    } catch {}
-  }
-  es.onerror = () => {
-    /* browser retries automatically */
-  }
-  return () => es.close()
-}
-
-export async function deleteRun(id: string): Promise<void> {
-  await request(`/runs/${id}`, { method: 'DELETE' })
-}
-
 
 // ==================== Session Management ====================
 

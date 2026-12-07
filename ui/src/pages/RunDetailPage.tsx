@@ -1,10 +1,8 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   API_BASE,
-  deleteRun,
-  generateRunPlots,
   getCheckpoints,
   getRun,
   getRunLogs,
@@ -15,13 +13,11 @@ import {
   listRunProviderJobs,
   listRunPlots,
   type RunEvent,
-  type GenerateRunPlotsResponse,
   type RunInfo,
   type RunPlotArtifact,
   type RunResults,
   type ProviderJob,
 } from '../api'
-import { useEventStream } from '../hooks/useEventStream'
 import { RunStatusBadge } from '../components/RunStatusBadge'
 import { EventLog } from '../components/EventLog'
 import { MoleculeViewer } from '../components/MoleculeViewer'
@@ -41,12 +37,12 @@ async function downloadFile(url: string, filename: string) {
   if (token) {
     headers['Authorization'] = `Bearer ${token}`
   }
-  
+
   const response = await fetch(url, { headers })
   if (!response.ok) {
     throw new Error('Download failed')
   }
-  
+
   const blob = await response.blob()
   const downloadUrl = window.URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -69,7 +65,7 @@ function getBoltzArtifacts(results: any): Record<string, BoltzArtifact> {
   if (!results || !results.experimental_data || !Array.isArray(results.experimental_data)) {
     return mapping
   }
-  
+
   for (const entry of results.experimental_data) {
     const boltz = entry.metadata?.boltz
     if (boltz) {
@@ -132,67 +128,43 @@ export function RunDetailPage() {
     queryKey: ['run', id],
     queryFn: () => getRun(id as string),
     enabled: Boolean(id),
-    refetchInterval: 5000,
   })
 
   const checkpointsQuery = useQuery<string[]>({
     queryKey: ['run', id, 'checkpoints'],
     queryFn: () => getCheckpoints(id as string),
     enabled: Boolean(id),
-    refetchInterval: 15000,
   })
 
   const summaryQuery = useQuery<string | null>({
     queryKey: ['run', id, 'summary'],
     queryFn: () => getRunSummary(id as string),
     enabled: Boolean(run?.summary_available) && Boolean(id),
-    refetchInterval: 30000,
   })
 
   const resultsQuery = useQuery<RunResults | null>({
     queryKey: ['run', id, 'results'],
     queryFn: () => getRunResults(id as string),
     enabled: Boolean(run?.results_available) && Boolean(id),
-    refetchInterval: 45000,
   })
 
   const logsQuery = useQuery<RunEvent[]>({
     queryKey: ['run', id, 'logs'],
     queryFn: () => getRunLogs(id as string),
     enabled: Boolean(id),
-    refetchInterval: 60000,
   })
 
   const providerJobsQuery = useQuery<ProviderJob[]>({
     queryKey: ['run', id, 'provider-jobs'],
     queryFn: () => listRunProviderJobs(id as string),
     enabled: Boolean(id),
-    refetchInterval: 5000,
   })
 
   const plotsQuery = useQuery<RunPlotArtifact[]>({
     queryKey: ['run', id, 'plots'],
     queryFn: () => listRunPlots(id as string),
     enabled: Boolean(id),
-    refetchInterval: 60000,
   })
-
-  const mutation = useMutation({
-    mutationFn: () => deleteRun(id as string),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['runs'] })
-      navigate('/campaigns')
-    },
-  })
-
-  const generatePlotsMutation = useMutation<GenerateRunPlotsResponse, Error, string>({
-    mutationFn: (runId: string) => generateRunPlots(runId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['run', id, 'plots'] })
-    },
-  })
-
-  const liveEvents = useEventStream(id)
 
   useEffect(() => {
     setActiveTab('overview')
@@ -211,7 +183,7 @@ export function RunDetailPage() {
   }, [plotsQuery.data, selectedPlotPath])
 
   const mergedEvents = useMemo(() => {
-    const combined = [...(logsQuery.data || []), ...liveEvents]
+    const combined = logsQuery.data || []
     const seen = new Set<string>()
     const filtered: RunEvent[] = []
     combined.forEach((evt, idx) => {
@@ -221,7 +193,7 @@ export function RunDetailPage() {
       filtered.push(evt)
     })
     return filtered.slice(-400)
-  }, [logsQuery.data, liveEvents])
+  }, [logsQuery.data])
 
   const boltzArtifacts = useMemo(() => getBoltzArtifacts(resultsQuery.data), [resultsQuery.data])
   const selectedBoltzArtifact = useMemo(() => {
@@ -263,7 +235,7 @@ export function RunDetailPage() {
           <p>Created {new Date(run.created_at).toLocaleString()} • Updated {new Date(run.updated_at).toLocaleString()}</p>
         </div>
         <div className="run-detail__header-actions">
-          <RunStatusBadge status={run.status} queueReason={run.queue_reason} retryAt={run.queue_retry_at} />
+          <RunStatusBadge status={run.status} />
           <button className="ghost" onClick={() => queryClient.invalidateQueries({ queryKey: ['run', id] })}>Refresh</button>
           <button
             className="ghost"
@@ -285,19 +257,13 @@ export function RunDetailPage() {
           >
             Download summary
           </button>
-          <button
-            className="danger"
-            onClick={() => {
-              if (!id) return
-              if (!window.confirm('Delete this run and all artifacts?')) return
-              mutation.mutate()
-            }}
-            disabled={mutation.isPending}
-          >
-            Delete
-          </button>
         </div>
       </div>
+
+      <p role="note">
+        Historical run (read-only). Status reflects its last recorded state.{' '}
+        <Link to="/campaigns">Start new work in Campaigns</Link>.
+      </p>
 
       <div className="run-detail__tabs" role="tablist">
         {TABS.map((tab) => (
@@ -317,10 +283,10 @@ export function RunDetailPage() {
         <div className="run-detail__panel">
           <h2>Overview</h2>
           <div className="run-detail__grid">
-            <InfoCard label="Status" value={<RunStatusBadge status={run.status} queueReason={run.queue_reason} retryAt={run.queue_retry_at} />} />
+            <InfoCard label="Status" value={<RunStatusBadge status={run.status} />} />
             <InfoCard label="Exit reason" value={run.exit_reason || '—'} />
-            <InfoCard label="Results" value={run.results_available ? 'Ready' : 'Not yet'} />
-            <InfoCard label="Summary" value={run.summary_available ? 'Ready' : 'Not yet'} />
+            <InfoCard label="Results" value={run.results_available ? 'Available' : 'Not saved'} />
+            <InfoCard label="Summary" value={run.summary_available ? 'Available' : 'Not saved'} />
           </div>
           {providerJobsQuery.data && providerJobsQuery.data.length > 0 && (
             <div className="provider-jobs">
@@ -389,7 +355,7 @@ export function RunDetailPage() {
 
       <section hidden={activeTab !== 'logs'}>
         <div className="run-detail__panel">
-          <h2>Live event stream</h2>
+          <h2>Saved event log</h2>
           <EventLog events={mergedEvents} />
         </div>
       </section>
@@ -406,7 +372,7 @@ export function RunDetailPage() {
                 const artifact = findBoltzArtifact(name, boltzArtifacts)
                 if (artifact) displayName = `${artifact.label} (${name})`
                 const isStructure = /\.(cif|pdb)$/i.test(name)
-                
+
                 return (
                   <li key={name}>
                     <span>{displayName}</span>
@@ -524,29 +490,14 @@ export function RunDetailPage() {
                 <DistributionChart key={metric} label={metric.split('.').pop() ?? metric} values={values} />
               ))
             ) : (
-              <div className="distribution-chart__empty">No numeric metrics detected yet.</div>
+              <div className="distribution-chart__empty">No numeric metrics were recorded.</div>
             )}
           </div>
 
           <div className="run-detail__visualization-section">
             <h3>Workflow plots</h3>
-            <div className="run-detail__plot-toolbar">
-              <button
-                className="primary"
-                disabled={!id || generatePlotsMutation.isPending}
-                onClick={() => {
-                  if (!id) return
-                  generatePlotsMutation.mutate(id)
-                }}
-              >
-                {generatePlotsMutation.isPending ? 'Generating…' : 'Generate extended plots'}
-              </button>
-            </div>
-            {generatePlotsMutation.isError ? (
-              <div className="distribution-chart__empty">Failed to generate plots: {generatePlotsMutation.error.message}</div>
-            ) : null}
             {plotsQuery.isLoading ? (
-              <div>Discovering generated plots…</div>
+              <div>Loading saved plots…</div>
             ) : plotsQuery.data && plotsQuery.data.length ? (
               <>
                 <div className="run-detail__plot-toolbar">
@@ -592,7 +543,7 @@ export function RunDetailPage() {
               </>
             ) : (
               <div className="distribution-chart__empty">
-                No workflow plot HTML files found yet. Save utility output under run <code>results/plots</code> or <code>artifacts/plots</code>.
+                No plots were saved for this run.
               </div>
             )}
           </div>
