@@ -12,7 +12,7 @@ if [[ "$config_file" != /* || ! -f "$config_file" ]]; then
 fi
 shift
 mounts=()
-for source_path in sable_runtime skills tools schemas utils nodes config tests/runtime; do
+for source_path in sable_runtime skills tools schemas utils config/tools.yml config/properties.yml tests/runtime; do
   mounts+=(--mount "type=bind,src=$runtime_root/$source_path,dst=/workspace/$source_path,readonly")
 done
 exec docker run --rm --read-only --tmpfs /tmp "${mounts[@]}" \

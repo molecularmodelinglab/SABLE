@@ -2,9 +2,7 @@ import json
 
 import pytest
 
-from nodes.check_exit_conditions import check_exit_conditions_node
-from nodes.summarize_results import summarize_results_node
-from schemas.state import BOConfiguration, ExperimentResult, TargetProperty, WorkflowState, WorkflowStatus
+from schemas.state import ExperimentResult, TargetProperty, WorkflowState
 from utils.objective_ranking import build_optimization_report, rank_experimental_results
 
 
@@ -100,7 +98,7 @@ def test_ranking_excludes_baselines_missing_values_and_older_duplicates():
     assert report["warnings"]
 
 
-def test_summary_uses_structured_state_results_and_reports_strategy():
+def test_report_uses_structured_results_and_keeps_baselines_separate():
     state = WorkflowState(
         user_prompt="optimize",
         targets=[TargetProperty(name="qed", mode="MAX", bounds=(0.0, 1.0))],
@@ -110,63 +108,11 @@ def test_summary_uses_structured_state_results_and_reports_strategy():
     state.add_experimental_result(_result("candidate", {"qed": 0.8}, smiles="CANDIDATE"))
     state.add_experimental_result(_result("baseline", {"qed": 0.4}, smiles="BASE", baseline=True))
 
-    summarize_results_node(state)
     report = build_optimization_report(state)
 
-    assert "Single-objective desirability" in state.summary
-    assert "Starting-Molecule Baselines: 1" in state.summary
-    assert "qed: 0.4000" in state.summary
+    assert report["strategy"] == "single"
+    assert report["counts"]["baseline_molecules"] == 1
+    assert report["baselines"][0]["objective_values"]["qed"] == 0.4
     assert report["rankings"][0]["smiles"] == "CANDIDATE"
-    assert state.best_molecules[0][0] == "CANDIDATE"
-
-
-@pytest.mark.parametrize(
-    ("mode", "values"),
-    [
-        ("MAX", [1.0, 1.01, 1.015]),
-        ("MIN", [9.0, 8.99, 8.985]),
-        ("MATCH", [4.0, 4.05, 4.075]),
-    ],
-)
-def test_scalar_convergence_uses_three_temporal_best_snapshots(mode, values):
-    state = WorkflowState(
-        user_prompt="optimize",
-        targets=[TargetProperty(name="value", mode=mode, bounds=(0.0, 10.0))],
-        search_space={str(index): f"S{index}" for index in range(10)},
-        bo_config=BOConfiguration(batch_size=1, max_iterations=10, convergence_threshold=0.02),
-        max_iterations=10,
-        current_bo_recommendations=["next"],
-    )
-
-    for index, value in enumerate(values):
-        state.add_experimental_result(_result(str(index), {"value": value}, smiles=f"S{index}", iteration=index))
-        check_exit_conditions_node(state)
-
-    assert state.status == WorkflowStatus.COMPLETED
-    assert state.exit_reason.startswith("Convergence detected")
-    assert len(state.profiling["ranking_history"]) == 3
-
-
-def test_pareto_strategy_does_not_apply_scalar_convergence(monkeypatch):
-    monkeypatch.setenv("MULTI_OPT_TYPE", "pareto")
-    state = WorkflowState(
-        user_prompt="optimize",
-        targets=[
-            TargetProperty(name="x", mode="MAX", bounds=(0.0, 10.0)),
-            TargetProperty(name="y", mode="MAX", bounds=(0.0, 10.0)),
-        ],
-        search_space={str(index): f"S{index}" for index in range(10)},
-        bo_config=BOConfiguration(batch_size=1, max_iterations=10, convergence_threshold=1.0),
-        max_iterations=10,
-        current_bo_recommendations=["next"],
-    )
-
-    for index in range(3):
-        state.add_experimental_result(
-            _result(str(index), {"x": 5.0, "y": 5.0}, smiles=f"S{index}", iteration=index)
-        )
-        check_exit_conditions_node(state)
-
-    assert state.status != WorkflowStatus.COMPLETED
-    assert state.current_iteration == 3
-    assert all(item["best_metric"] is None for item in state.profiling["ranking_history"])
+    assert len(report["rankings"]) == 1
+    json.dumps(report, allow_nan=False)

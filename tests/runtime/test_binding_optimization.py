@@ -128,6 +128,19 @@ def test_targets_and_provenance_cannot_be_mixed():
         measurements({'library':library,'one':other},'library',['one'],target)
 
 
+@pytest.mark.parametrize('scope', [None, '', 'unscoped-protein'])
+def test_binding_measurements_require_a_protein_target_scope(scope):
+    library = {'kind': 'candidate_library', 'candidates': [{'id': 'a', 'smiles': 'CCO'}]}
+    result = {
+        'kind': 'boltz_prediction', 'provider': 'self_hosted',
+        'library_action_id': 'library', 'protein_scope_id': scope,
+        'measurement': {'id': 'a', 'smiles': 'CCO', 'metrics': {'affinity': -2}},
+    }
+    with pytest.raises(ValueError, match='protein target scope'):
+        measurements({'library': library, 'score': result}, 'library', ['score'],
+                     [{'name': 'binding_affinity', 'mode': 'MIN'}])
+
+
 def test_completed_binding_scores_require_ranked_evidence():
     checker = module('baybe','completion')
     result={'kind':'boltz_prediction','provider':'self_hosted','library_action_id':'library','protein_scope_id':'boltz-target:test',

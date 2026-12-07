@@ -9,8 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from schemas.openfe import OPENFE_PROPERTIES, prompt_protocol, route_openfe_targets
-from schemas.state import TargetProperty, WorkflowState
-from schemas.tool_schemas import CharacterizationRequest, CharacterizationResult
+from schemas.tool_schemas import CharacterizationRequest
 from tools.openfe_tool import OpenFEError, OpenFETool
 
 
@@ -318,37 +317,6 @@ def test_quality_override_does_not_bypass_other_validation(failure):
         tool.characterize(request_for(resume=True, allow_failed_quality=True))
 
 
-@pytest.mark.parametrize("failed_quality", [False, True])
-def test_workflow_preserves_quality_warnings_and_emits_warning(failed_quality, monkeypatch):
-    import nodes.characterize_molecules as node
-
-    request = request_for(resume=True, allow_failed_quality=True)
-    tool = make_tool()
-    network = network_result()
-    if failed_quality:
-        network["edges"][0]["quality"] = "fail"
-    tool.wait_for_network = Mock(return_value=network)
-    state = WorkflowState(
-        user_prompt="RBFE", current_bo_recommendations=["candidate"],
-        search_space={"candidate": "CCCO"},
-        targets=[TargetProperty(name=OPENFE_PROPERTIES["rbfe"])],
-        characterization_config={"tool_ids": ["openfe"]},
-    )
-    monkeypatch.setattr(node, "_build_characterization_request", Mock(return_value=request))
-    monkeypatch.setattr(node, "_create_characterization_tool", Mock(return_value=tool))
-    node.characterize_molecules_node(state)
-    record = next(run for run in state.tool_runs if run.tool_id == "openfe")
-    assert record.status == "completed"
-    warnings = record.metadata["result_metadata"]["quality_warnings"]
-    assert bool(warnings) == failed_quality
-    events = [entry["data"] for entry in state.logs if entry["action"] == "openfe_quality_warning"]
-    assert len(events) == int(failed_quality)
-    if failed_quality:
-        assert events[0]["severity"] == "warning"
-        assert events[0]["data"]["campaign_name"] == "series"
-        assert events[0]["data"]["warnings"] == warnings
-
-
 def test_upload_series_traverses_all_inputs_and_deduplicates(tmp_path):
     paths = {}
     for name in ["protein.pdb", "reference.mol2", "candidate.sdf", "cofactor.mol"]:
@@ -396,148 +364,11 @@ def test_prompt_protocol_keywords(prompt, protocol):
     assert targets[-1]["optimization_mode"] == "MIN"
 
 
-@pytest.mark.parametrize("protocol", ["abfe", "rbfe", "septop"])
-@pytest.mark.parametrize("use_llm", [False, True])
-def test_hybrid_routes_protocol_with_or_without_llm(protocol, use_llm):
-    from nodes.argument_extraction.hybrid import HybridArgumentExtractor
-
-    extractor = HybridArgumentExtractor()
-    extractor._resolve_molecule_name = Mock(return_value=None)
-    extractor.extract_with_llm = Mock(return_value={
-        "starting_molecules": ["CCCO"], "confidence_score": 0.95,
-        "target_properties": [{"property_name": "binding_affinity", "optimization_mode": "MAX"},
-                              {"property_name": "qed", "optimization_mode": "MAX"}],
-    } if use_llm else None)
-    result = extractor.extract_dict(f"Optimize CCCO using {protocol} and maximize QED")
-    names = {target["property_name"] for target in result["target_properties"]}
-    assert names == {OPENFE_PROPERTIES[protocol], "qed"}
-
-
 def test_explicit_separate_affinity_and_conflicting_protocols():
     targets = route_openfe_targets([{"property_name": "binding_affinity"}], "SepTop and binding affinity")
     assert len(targets) == 2
     with pytest.raises(ValueError, match="one OpenFE protocol"):
         prompt_protocol("ABFE and RBFE")
-
-
-def build(state, smiles):
-    from nodes.characterize_molecules import _build_characterization_request
-    return _build_characterization_request("openfe", state, list(smiles), smiles, smiles, [], {})
-
-
-def test_reference_is_stable_across_batches_and_starting_aliases():
-    state = WorkflowState(user_prompt="RBFE", starting_molecules=["CCO"],
-                          search_space={"library_ref": "CCO"},
-                          targets=[TargetProperty(name="openfe_relative_binding_free_energy")])
-    first = build(state, {"candidate": "CCCO", "baseline": "CCO"})
-    assert first.tool_options["reference"] == "baseline"
-    second = build(state, {"next": "CCCCO"})
-    assert second.tool_options["reference"] == "baseline"
-    assert second.search_space == {"next": "CCCCO", "baseline": "CCO"}
-    alias = build(state, {"library_ref": "CCO"})
-    assert alias.molecule_ids == ["baseline"]
-    assert alias.tool_options["reference_aliases"] == ["library_ref"]
-
-
-def test_reference_only_uses_zero_without_boltz_or_remote_work():
-    from nodes.characterize_molecules import _run_openfe_with_boltz
-    state = WorkflowState(user_prompt="RBFE", starting_molecules=["CCO"],
-                          targets=[TargetProperty(name="openfe_relative_binding_free_energy")])
-    request = build(state, {"ref": "CCO"})
-    tool, registry = make_tool(), Mock()
-    result = _run_openfe_with_boltz(state, request, registry, tool)
-    assert result.results == {"ref": {"openfe_relative_binding_free_energy": 0.0}}
-    assert result.metadata["reference_only"] is True
-    registry.get.assert_not_called()
-    tool.session.request.assert_not_called()
-
-
-def test_series_rejects_out_of_batch_edges_before_pose_generation():
-    state = WorkflowState(user_prompt="RBFE", starting_molecules=["CCO"],
-                          targets=[TargetProperty(name="openfe_relative_binding_free_energy")],
-                          characterization_config={"openfe": {"network": {
-                              "method": "explicit", "edges": [["candidate", "absent"]]}}})
-    with pytest.raises(OpenFEError, match="current batch"):
-        build(state, {"ref": "CCO", "candidate": "CCCO"})
-
-
-@pytest.mark.parametrize("alignment", [{}, {"n_conformers": 25}, {"pose": "keep", "n_conformers": 25}])
-@pytest.mark.parametrize("protocol", ["rbfe", "septop"])
-def test_boltz_reference_pose_is_reused(protocol, alignment, tmp_path, monkeypatch):
-    import nodes.characterize_molecules as node
-    from schemas.state import ProteinTarget
-
-    state = WorkflowState(user_prompt=protocol, starting_molecules=["CCO"],
-                          targets=[TargetProperty(name=OPENFE_PROPERTIES[protocol])],
-                          characterization_config={"openfe": {"alignment": deepcopy(alignment)}},
-                          protein_targets=[ProteinTarget(chain_id="A", sequence="AAAA")])
-    tool = make_tool()
-    tool.ensure_upload_support = Mock()
-    tool.characterize = Mock(return_value=CharacterizationResult(results={}))
-    monkeypatch.setattr(node, "_create_characterization_tool", Mock())
-    monkeypatch.setattr(node, "_boltz_tool_options", Mock(return_value={}))
-    runner = Mock(return_value=CharacterizationResult(results={}))
-    monkeypatch.setattr(node, "_run_characterization_tool", runner)
-
-    def complexes(request, result):
-        built = {}
-        for name in request.molecule_ids:
-            path = tmp_path / f"{name}.cif"
-            path.write_text("data_test")
-            built[name] = {"name": name, "structure": str(path), "protein": {"chains": ["A"]},
-                           "ligand": {"smiles": request.search_space[name], "selector": {"chain": "B"}},
-                           "extra_ligand_copies": "drop"}
-        return built
-
-    tool.complexes_from_boltz = Mock(side_effect=complexes)
-    node._run_openfe_with_boltz(state, build(state, {"ref": "CCO", "candidate": "CCCO"}), Mock(), tool)
-    reference_path = state.characterization_config["openfe"]["reference_complex"]["structure"]
-    node._run_openfe_with_boltz(state, build(state, {"next": "CCCCO"}), Mock(), tool)
-    assert runner.call_args.args[2].molecule_ids == ["next"]
-    options = tool.characterize.call_args.args[0].tool_options
-    assert options["alignment"] == {"pose": "mcs", **alignment}
-    assert state.characterization_config["openfe"]["alignment"] == alignment
-    assert options["protein"] == {"chains": ["A"]}
-    assert next(ligand for ligand in options["ligands"] if ligand["name"] == "ref")["structure"] == reference_path
-    assert "extra_ligand_copies" not in options["ligands"][0]
-
-
-def test_network_boltz_resume_does_not_regenerate_poses():
-    from nodes.characterize_molecules import _run_openfe_with_boltz
-    state = WorkflowState(user_prompt="RBFE", starting_molecules=["CCO"],
-                          targets=[TargetProperty(name="openfe_relative_binding_free_energy")],
-                          characterization_config={"openfe": {"resume": True, "campaign_name": "series"}})
-    tool, registry = make_tool(), Mock()
-    tool.wait_for_network = Mock(return_value=network_result())
-    result = _run_openfe_with_boltz(state, build(state, {"ref": "CCO", "candidate": "CCCO"}), registry, tool)
-    assert result.results["candidate"]["openfe_relative_binding_free_energy"] == -2.0
-    registry.get.assert_not_called()
-    tool.session.request.assert_not_called()
-
-
-@pytest.mark.parametrize("prompt,protocol,expected", [
-    ("binding free energy", "rbfe", "rbfe"), ("SepTop", "septop", "septop"),
-    ("relative binding free energy", "septop", "septop"),
-    ("RBFE", None, "rbfe"), ("SepTop", None, "septop"), ("ABFE", None, "abfe"),
-    ("ABFE", "rbfe", None),
-])
-def test_configured_protocol_reaches_workflow_targets(prompt, protocol, expected, monkeypatch):
-    import nodes.argument_extraction.hybrid as hybrid
-    from schemas.tool_schemas import ArgumentExtractionResult
-
-    monkeypatch.setattr(hybrid, "_create_argument_extractor_tool", Mock())
-    monkeypatch.setattr(hybrid, "_run_argument_extractor_tool", Mock(return_value=ArgumentExtractionResult(
-        parsed_arguments={"proteins": [{"chain_id": "A", "sequence": "AAAA"}],
-                          "target_properties": [{"property_name": "openfe_absolute_binding_free_energy",
-                                                 "optimization_mode": "MIN"}]},
-    )))
-    state = WorkflowState(user_prompt=prompt, characterization_config={"openfe": {"protocol": protocol}})
-    if expected is None:
-        with pytest.raises(ValueError, match="must agree"):
-            hybrid.extract_arguments_node(state)
-    else:
-        hybrid.extract_arguments_node(state)
-        assert [target.name for target in state.targets] == [OPENFE_PROPERTIES[expected]]
 
 
 @pytest.mark.parametrize("protocol,options", [("rbfe", {"screening": {}}),
@@ -646,58 +477,3 @@ def test_campaign_operation_failure_is_still_fatal():
     tool.status = Mock(return_value=summary)
     with pytest.raises(OpenFEError, match="submit failed"):
         tool.characterize(partial_request())
-
-
-@pytest.mark.parametrize("tool_order", [["openfe", "rdkit"], ["rdkit", "openfe"]])
-def test_partial_workflow_excludes_descriptor_only_rows_and_future_recommendations(tool_order, monkeypatch):
-    import nodes.characterize_molecules as node
-    import nodes.bo_iteration as bo
-    from schemas.tool_schemas import BORecommendationResult
-
-    request = partial_request()
-    tool = make_tool()
-    tool.wait_for_network = Mock(return_value=network_result())
-    openfe_result = tool.characterize(request)
-    descriptor_result = CharacterizationResult(results={"candidate": {"qed": 0.5}, "dropped": {"qed": 0.9}})
-    state = WorkflowState(
-        user_prompt="RBFE and QED", current_bo_recommendations=["candidate", "dropped"],
-        search_space={"candidate": "CCCO", "dropped": "CCCCO", "next": "CCCCCO", "duplicate": "CCCCO"},
-        targets=[TargetProperty(name=OPENFE_PROPERTIES["rbfe"]), TargetProperty(name="qed")],
-        characterization_config={"tool_ids": tool_order},
-    )
-    monkeypatch.setattr(node, "_build_characterization_request", Mock(return_value=request))
-    monkeypatch.setattr(node, "_create_characterization_tool", Mock())
-    monkeypatch.setattr(node, "_run_characterization_tool",
-                        lambda spec, tool, request: openfe_result if spec.id == "openfe" else descriptor_result)
-    node.characterize_molecules_node(state)
-    assert [row.molecule_id for row in state.experimental_results] == ["candidate"]
-    assert state.experimental_results[0].properties["qed"] == 0.5
-    assert state.current_bo_recommendations == ["candidate"]
-    record = next(run for run in state.tool_runs if run.tool_id == "openfe")
-    assert record.outputs["failed_molecule_count"] == 1
-    assert record.metadata["result_metadata"]["failed_molecules"]["dropped"]
-    events = [entry["data"] for entry in state.logs if entry["action"] == "openfe_partial_batch"]
-    assert len(events) == 1
-    assert events[0]["severity"] == "warning"
-    assert events[0]["data"]["failed_molecules"]["dropped"]["campaign_name"] == "series"
-
-    state = WorkflowState.model_validate(state.model_dump())
-    optimizer = Mock(return_value=BORecommendationResult(recommended_ids=["dropped", "duplicate", "next"]))
-    monkeypatch.setattr(bo, "_run_optimizer_tool", optimizer)
-    bo.bo_iteration_node(state)
-    assert optimizer.call_args.args[2].search_space == {"candidate": "CCCO", "next": "CCCCCO"}
-    assert state.current_bo_recommendations == ["next"]
-    assert "dropped" in state.search_space
-
-
-def test_bo_finishes_when_every_molecule_was_excluded(monkeypatch):
-    import nodes.bo_iteration as bo
-
-    state = WorkflowState(user_prompt="RBFE", search_space={"dropped": "CCCCO"},
-                          targets=[TargetProperty(name=OPENFE_PROPERTIES["rbfe"])],
-                          profiling={"openfe_failed_molecules": {"dropped": {"smiles": "CCCCO"}}})
-    optimizer = Mock()
-    monkeypatch.setattr(bo, "_run_optimizer_tool", optimizer)
-    bo.bo_iteration_node(state)
-    optimizer.assert_not_called()
-    assert state.status == "completed"
