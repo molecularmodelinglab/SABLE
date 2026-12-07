@@ -82,6 +82,16 @@ class JobManager:
         with (nullcontext(connection) if connection is not None else self.ledger.connect()) as db:
             if connection is None:
                 db.begin_write()
+            if self.ledger.postgres and reference and reference.startswith('saved:'):
+                # Serialize admission with account credential deletion. Resolution
+                # above uses a separate session; recheck under a lock held until
+                # the queued job is committed and visible to the deletion guard.
+                _, provider, credential_id, _ = reference.split(':', 3)
+                credential = db.execute('''SELECT id FROM public.provider_credentials
+                    WHERE id=? AND user_id=? AND provider=? AND status='active'
+                    FOR SHARE''', (credential_id, owner, provider)).fetchone()
+                if credential is None:
+                    raise JobConflict('An active owned provider credential is required')
             self.ledger.owned(db, action.campaign_id, owner)
             existing = db.execute('SELECT * FROM remote_jobs WHERE campaign=? AND action=? AND batch_index=?',
                                   (action.campaign_id, action.action_id, batch_index)).fetchone()

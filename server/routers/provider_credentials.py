@@ -20,14 +20,16 @@ from server.services.credential_service import (
     CredentialValidationUnavailable,
     credential_service,
 )
-from server.services.provider_job_service import provider_job_service
+from server.services.credential_usage import credential_has_active_jobs
 
 
 router = APIRouter(prefix="/provider-credentials", tags=["provider-credentials"])
 
 
-def _get_owned_or_404(db: Session, credential_id: UUID, user_id: UUID) -> ProviderCredential:
-    credential = credential_service.get_owned(db, credential_id, user_id)
+def _get_owned_or_404(
+    db: Session, credential_id: UUID, user_id: UUID, *, for_update: bool = False,
+) -> ProviderCredential:
+    credential = credential_service.get_owned(db, credential_id, user_id, for_update=for_update)
     if credential is None:
         raise HTTPException(status_code=404, detail="Provider credential not found")
     return credential
@@ -157,8 +159,8 @@ def delete_provider_credential(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    credential = _get_owned_or_404(db, credential_id, current_user.id)
-    if provider_job_service.has_active_jobs(db, credential.id):
+    credential = _get_owned_or_404(db, credential_id, current_user.id, for_update=True)
+    if credential_has_active_jobs(db, credential):
         raise HTTPException(
             status_code=409,
             detail="Credential is in use by an active provider job",

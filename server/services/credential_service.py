@@ -60,11 +60,16 @@ class CredentialService:
         db: Session,
         credential_id: object,
         user_id: object,
+        *,
+        for_update: bool = False,
     ) -> Optional[ProviderCredential]:
-        return db.query(ProviderCredential).filter(
+        query = db.query(ProviderCredential).filter(
             ProviderCredential.id == credential_id,
             ProviderCredential.user_id == user_id,
-        ).first()
+        )
+        if for_update:
+            query = query.with_for_update()
+        return query.first()
 
     def validate_secret(self, secret: str) -> Tuple[bool, Optional[str]]:
         try:

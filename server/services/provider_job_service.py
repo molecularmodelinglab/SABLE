@@ -10,7 +10,6 @@ from tools.boltz.models import BoltzMetricSet, BoltzMoleculeResult, BoltzRequest
 
 
 TERMINAL_PROVIDER_STATUSES = {"succeeded", "failed", "stopped"}
-ACTIVE_PROVIDER_STATUSES = {"pending", "running"}
 
 
 class ProviderJobService:
@@ -140,12 +139,6 @@ class ProviderJobService:
             )
             for row in job.results
         ]
-
-    def has_active_jobs(self, db: Session, credential_id: object) -> bool:
-        return db.query(ProviderJob.id).filter(
-            ProviderJob.credential_id == credential_id,
-            ProviderJob.status.in_(ACTIVE_PROVIDER_STATUSES),
-        ).first() is not None
 
 
 provider_job_service = ProviderJobService()
