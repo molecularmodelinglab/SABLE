@@ -1,37 +1,4 @@
 tools:
-  - id: hybrid_argument_extractor
-    kind: argument_extractor
-    class_path: nodes.argument_extraction:HybridArgumentExtractor
-    enabled: true
-    priority: 10
-    capability:
-      provides:
-        - parsed_arguments
-        - starting_molecules
-        - target_properties
-        - protein_targets
-      accepts:
-        - hybrid
-        - llm
-        - rule_based
-      local: true
-    metadata:
-      node: nodes.extract_arguments_hybrid:extract_arguments_node
-
-  - id: rule_argument_extractor
-    kind: argument_extractor
-    class_path: nodes.argument_extraction:RuleArgumentExtractor
-    enabled: true
-    priority: 50
-    capability:
-      provides:
-        - parsed_arguments
-        - starting_molecules
-        - target_properties
-      accepts:
-        - rule_based
-      local: true
-
   - id: healer
     kind: enumerator
     class_path: tools.healer_enumerator_tool:HealerEnumeratorTool
@@ -162,13 +129,3 @@ tools:
       batch: true
       local: false
       cost: high
-
-  - id: default_summarizer
-    kind: summarizer
-    class_path: nodes.summarize_results:summarize_results_node
-    enabled: true
-    priority: 10
-    capability:
-      provides:
-        - summary
-      local: true
