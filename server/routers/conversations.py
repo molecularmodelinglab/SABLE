@@ -29,7 +29,7 @@ from server.schemas.conversation import (
 from server.audit import audit_logger, AuditEventType
 from server.experiment_logger import experiment_logger
 from server.storage import ensure_run_dirs
-from server.services.boltz_access_service import boltz_access_service
+from server.services.run_configuration import resolve_run_configuration
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -255,7 +255,7 @@ async def confirm_and_create_run(
         # Build prompt from context
         prompt = conversation_service.build_run_prompt(conversation.context)
         context = ConversationContext(**conversation.context)
-        characterization = boltz_access_service.resolve_run_configuration(db, current_user)
+        characterization = resolve_run_configuration(db, current_user)
 
         note = context.notes.strip() if context.notes else None
 

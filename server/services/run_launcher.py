@@ -17,7 +17,7 @@ from server.database import get_db_context
 from server.experiment_logger import ExperimentError, experiment_logger
 from server.models.user import User
 from server.schemas.run import CharacterizationRunConfiguration
-from server.services.boltz_access_service import boltz_access_service
+from server.services.run_configuration import resolve_run_configuration
 from server.services.cache_service import cache_service
 from server.services.run_events import run_event_hub
 from server.services.run_service import run_service
@@ -76,7 +76,7 @@ def _validate_execution_access(db: Any, user: User | None, characterization_conf
         if characterization_config
         else None
     )
-    boltz_access_service.resolve_run_configuration(db, user, requested)
+    resolve_run_configuration(db, user, requested)
 
 
 def _run_workflow_background(run_id: str) -> None:

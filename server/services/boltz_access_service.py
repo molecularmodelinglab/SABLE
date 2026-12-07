@@ -9,7 +9,6 @@ from server.schemas.boltz_access import (
     BoltzSettingsResponse,
     BoltzSettingsUpdate,
 )
-from server.schemas.run import BoltzRunConfiguration, CharacterizationRunConfiguration
 from server.services.credential_service import credential_service
 
 
@@ -96,35 +95,6 @@ class BoltzAccessService:
         db.commit()
         db.refresh(user)
         return self.get_settings(user)
-
-    def resolve_run_configuration(
-        self,
-        db: Session,
-        user: User,
-        requested: CharacterizationRunConfiguration | None = None,
-    ) -> CharacterizationRunConfiguration:
-        if requested is None:
-            settings = self.get_settings(user)
-            if settings.provider is None:
-                raise HTTPException(400, "Configure a Boltz provider in Account before starting a run")
-            boltz = BoltzRunConfiguration(
-                provider=settings.provider,
-                credential_id=settings.credential_id,
-                execution_preference=settings.execution_preference,
-                metrics=settings.metrics,
-            )
-            requested = CharacterizationRunConfiguration(boltz=boltz)
-
-        boltz = requested.boltz
-        if boltz.provider == "self_hosted":
-            if not self.get_settings(user).can_use_self_hosted:
-                raise HTTPException(403, "Self-hosted Boltz access has not been approved")
-        else:
-            credential = credential_service.get_owned(db, boltz.credential_id, user.id)
-            if credential is None or credential.status != "active":
-                raise HTTPException(400, "An active owned Boltz Platform credential is required")
-
-        return requested
 
     def review_request(
         self,

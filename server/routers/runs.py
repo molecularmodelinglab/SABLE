@@ -38,7 +38,7 @@ from server.schemas.provider_job import ProviderJobResponse
 from server.services.run_events import run_event_hub
 from server.services.sse import EventStreamResponse
 from server.services.run_scheduler import run_scheduler
-from server.services.boltz_access_service import boltz_access_service
+from server.services.run_configuration import resolve_run_configuration
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
@@ -189,7 +189,7 @@ def create_run(
     Synchronous database, storage, and dispatch work runs in FastAPI's worker pool.
     Requires authentication.
     """
-    characterization = boltz_access_service.resolve_run_configuration(
+    characterization = resolve_run_configuration(
         db,
         current_user,
         req.characterization,

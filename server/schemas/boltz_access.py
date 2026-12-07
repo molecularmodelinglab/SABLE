@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
-from server.schemas.run import BoltzExecutionPreference, BoltzMetric
+from server.schemas.boltz import BoltzExecutionPreference, BoltzMetric
 
 
 BoltzAccessStatus = Literal["not_requested", "pending", "approved", "denied"]

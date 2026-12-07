@@ -5,16 +5,11 @@ from typing import Any, Literal, Optional, List, Dict, TypeAlias
 from uuid import UUID
 from pydantic import BaseModel, Field, computed_field, model_validator
 
+from server.schemas.boltz import BoltzExecutionPreference, BoltzMetric
+
 
 RunQueueReason: TypeAlias = Literal[
     "waiting_for_admission", "dispatch_retry", "dispatching", "waiting_for_worker"
-]
-BoltzExecutionPreference: TypeAlias = Literal["auto", "prediction", "library_screen"]
-BoltzMetric: TypeAlias = Literal[
-    "binding_affinity",
-    "boltz_binding_confidence",
-    "boltz_optimization_score",
-    "boltz_structure_confidence",
 ]
 
 
