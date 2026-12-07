@@ -21,14 +21,12 @@ from server.routers.admin import router as admin_router
 from server.routers.provider_credentials import router as provider_credentials_router
 from server.routers.agent_campaigns import make_router as make_agent_campaign_router
 from server.auth.dependencies import get_current_active_user
-from server.services.scheduler_lifecycle import scheduler_lifespan
 
 
 app = FastAPI(
     title="SABLE API",
     version="0.2.0",
     description="Synthetically-accessible Agentic Bayesian Ligand Exploration",
-    lifespan=scheduler_lifespan,
 )
 
 # CORS configuration
