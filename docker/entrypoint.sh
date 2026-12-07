@@ -1,32 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# If PROMPT is provided via env and no args, run with that prompt
-if [ -n "${PROMPT:-}" ] && [ $# -eq 0 ]; then
-  exec python /app/run_workflow.py "$PROMPT"
+# Standalone images default to the API; campaigns run in a separate worker.
+if [ "$#" -eq 0 ]; then
+  set -- api
 fi
-
-# If first arg looks like a flag or no args, run example
-if [ "${1:-}" = "" ] || [[ "$1" == "-"* ]]; then
-  exec python /app/run_workflow.py --example "$@"
-fi
-
-# If explicit subcommand is provided
 case "$1" in
-  run)
+  api)
     shift
-    exec python /app/run_workflow.py "$@"
+    exec python -m uvicorn server.app:app --host 0.0.0.0 --port 8000 "$@"
     ;;
-  resume)
+  worker)
     shift
-    exec python /app/run_workflow.py --checkpoint "$@"
+    exec python -m server.services.campaign_runner "$@"
     ;;
-  export)
-    shift
-    exec python /app/run_workflow.py --output results.json "$@"
+  run|resume|export|--*)
+    echo "Legacy run commands are retired. Use the API and campaign worker." >&2
+    exit 2
     ;;
   *)
-    # Pass through to python entrypoint (treat the rest as a prompt string)
-    exec python /app/run_workflow.py "$@"
+    exec "$@"
     ;;
- esac
+esac

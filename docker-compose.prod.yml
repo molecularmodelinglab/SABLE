@@ -9,8 +9,6 @@ x-backend-environment: &backend-environment
   ENVIRONMENT: production
   DATABASE_URL: postgresql://sable_user:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/sable
   REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
-  CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
-  CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
   SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
   PROVIDER_CREDENTIAL_MASTER_KEY: ${PROVIDER_CREDENTIAL_MASTER_KEY:?PROVIDER_CREDENTIAL_MASTER_KEY is required}
   SABLE_DATA_ROOT: /app/data
@@ -63,7 +61,6 @@ x-backend-environment: &backend-environment
   HPC_SSH_KEY_CONTENT: ${HPC_SSH_KEY_CONTENT:-}
   REMOTE_BASE_DIR: ${REMOTE_BASE_DIR:-}
   BOLTZ_RESOURCES_DIR: ${BOLTZ_RESOURCES_DIR:-}
-  MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-5}
   MOLECULAR_FP: ${MOLECULAR_FP:-MORDRED}
   MULTI_OPT_TYPE: ${MULTI_OPT_TYPE:-pareto}
   HEALER_EXECUTION_MODE: ${HEALER_EXECUTION_MODE:-internal}
@@ -132,10 +129,9 @@ services:
     user: "0"
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - chown -R 1001:0 /app/data /var/lib/celery && chmod -R g+rwX /app/data /var/lib/celery
+      - chown -R 1001:0 /app/data && chmod -R g+rwX /app/data
     volumes:
       - artifacts_data:/app/data
-      - celerybeat_data:/var/lib/celery
     networks:
       - sable-network
     restart: "no"
@@ -201,53 +197,6 @@ services:
     cpus: ${SABLE_WORKER_CPUS:-2.0}
     mem_limit: ${SABLE_WORKER_MEMORY:-4g}
     stop_grace_period: 180s
-    restart: unless-stopped
-
-  celery_worker:
-    <<: *backend-image
-    entrypoint: ["micromamba", "run", "-n", "sable"]
-    command: ["celery", "-A", "server.tasks.celery_app", "worker", "--loglevel=info"]
-    environment: *backend-environment
-    volumes:
-      - artifacts_data:/app/data
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migrations:
-        condition: service_completed_successfully
-      volume_init:
-        condition: service_completed_successfully
-    networks:
-      - sable-network
-    restart: unless-stopped
-
-  celery_beat:
-    <<: *backend-image
-    entrypoint: ["micromamba", "run", "-n", "sable"]
-    command:
-      - celery
-      - -A
-      - server.tasks.celery_app
-      - beat
-      - --loglevel=info
-      - --schedule=/var/lib/celery/celerybeat-schedule
-    environment: *backend-environment
-    volumes:
-      - artifacts_data:/app/data
-      - celerybeat_data:/var/lib/celery
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migrations:
-        condition: service_completed_successfully
-      volume_init:
-        condition: service_completed_successfully
-    networks:
-      - sable-network
     restart: unless-stopped
 
   frontend:
@@ -340,6 +289,5 @@ volumes:
   postgres_data:
   redis_data:
   artifacts_data:
-  celerybeat_data:
   certbot_www:
   letsencrypt:
