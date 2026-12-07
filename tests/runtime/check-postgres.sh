@@ -21,6 +21,6 @@ for attempt in {1..30}; do
   sleep 1
 done
 bash "$runtime_scripts/run-postgres.sh" -m alembic upgrade head
-bash "$runtime_scripts/run-postgres.sh" -m pytest -c tests/runtime/pytest.ini --confcutdir=tests/runtime tests/runtime/test_postgres_campaigns.py -q
+bash "$runtime_scripts/run-postgres.sh" -m pytest -c tests/runtime/pytest.ini --confcutdir=tests/runtime tests/runtime/test_postgres_campaigns.py tests/runtime/test_credential_usage.py -q
 bash "$runtime_scripts/run-postgres.sh" -m alembic downgrade 9c5d2e71b804
 bash "$runtime_scripts/run-postgres.sh" -m alembic upgrade head

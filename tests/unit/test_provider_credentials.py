@@ -145,10 +145,10 @@ def test_worker_rechecks_self_hosted_access_before_execution():
 def test_delete_rejects_credential_used_by_active_job(monkeypatch):
     credential = ProviderCredential(id=uuid4(), user_id=uuid4())
     user = type("UserStub", (), {"id": credential.user_id})()
-    monkeypatch.setattr(credential_router, "_get_owned_or_404", lambda *args: credential)
+    monkeypatch.setattr(credential_router, "_get_owned_or_404", lambda *args, **kwargs: credential)
     monkeypatch.setattr(
-        credential_router.provider_job_service,
-        "has_active_jobs",
+        credential_router,
+        "credential_has_active_jobs",
         lambda *args: True,
     )
 
