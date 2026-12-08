@@ -17,6 +17,11 @@ are documented by the installed Platform SDK as 0–1. Do not multiply or reinte
 them as self-hosted metrics. Missing molecules are explicit exclusions. Duplicate,
 ambiguous or conflicting identities fail collection. Returned structures are
 retained as owned artifacts when available.
+Identity compares canonical isomeric SMILES, so equivalent atom ordering and
+aromatic/Kekule notation are accepted while the original submitted SMILES and
+candidate ID are retained. Changed stereochemistry, isotopes, charge, or molecular
+graph remain conflicts. Without an external ID, the canonical structure must
+match exactly one submitted candidate; ambiguous duplicates are rejected.
 
 The handlers use the SDK streaming interface with automatic retries disabled and
 explicitly bounded pagination. The hosted origin is fixed inside the skill so

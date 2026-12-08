@@ -8,6 +8,7 @@ import httpx
 from boltz_api import Boltz
 from sable_runtime.structures import retain_structure
 from sable_runtime.diagnostics import failed_job, http_error
+from sable_runtime.science import canonical
 
 
 METRICS = ('binding_confidence', 'optimization_score', 'structure_confidence',
@@ -89,9 +90,10 @@ def poll(remote_id, payload, context):
     if status != 'succeeded':
         return {'status': status}
     by_id = {row['id']: row for row in payload['molecules']}
+    canonical_by_id = {identity: canonical(row['smiles']) for identity, row in by_id.items()}
     by_smiles = {}
-    for molecule in payload['molecules']:
-        by_smiles.setdefault(molecule['smiles'], []).append(molecule['id'])
+    for identity, smiles in canonical_by_id.items():
+        by_smiles.setdefault(smiles, []).append(identity)
     rows, cursor, cursors = [], None, set()
     # Cap pagination and result size; never follow provider-supplied URLs.
     for _ in range(2):
@@ -117,15 +119,19 @@ def poll(remote_id, payload, context):
     measurements, seen = [], set()
     structure_deadline = time.monotonic() + 60
     for row in rows:
+        returned_smiles = row.get('smiles')
+        if not isinstance(returned_smiles, str):
+            raise ValueError('Boltz result requires a valid molecular SMILES')
+        returned_canonical = canonical(returned_smiles)
         molecule_id = row.get('external_id')
         if not molecule_id:
-            matches = by_smiles.get(row.get('smiles'), [])
+            matches = by_smiles.get(returned_canonical, [])
             if len(matches) != 1:
                 raise ValueError('Ambiguous Boltz molecule identity')
             molecule_id = matches[0]
         if molecule_id not in by_id or molecule_id in seen:
             raise ValueError('Unknown or duplicate Boltz molecule identity')
-        if row.get('smiles') != by_id[molecule_id]['smiles']:
+        if returned_canonical != canonical_by_id[molecule_id]:
             raise ValueError('Boltz molecule identity conflicts with submitted SMILES')
         seen.add(molecule_id)
         metrics = {key: _number(value, confidence=key != 'optimization_score')
