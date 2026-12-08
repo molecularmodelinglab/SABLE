@@ -16,3 +16,10 @@ The result includes summary statistics, source action IDs, a portable presentati
 For richer figures, `box` and `violin` show distributions by recorded optimization round and `minmax` shows observed ranges. These require the same unambiguous round linkage as `progress`. Shared plotting utilities provide interactive inspection and SVG export from the camera control. The result also includes standalone SVG and PNG downloads. Interactive HTML loads Plotly from its CDN; static downloads work offline.
 
 Collected Boltz predictions and batch-result action IDs can be analyzed directly: use `binding_affinity` (self-hosted, log10 micromolar, MIN) or `boltz_optimization_score` (Platform provider score, MAX). Keep protein targets separate. Confidence metrics are not affinity measurements. Cite failed/excluded candidates separately rather than treating absent scores as zero.
+
+Linked, quality-passing OpenFE RBFE collect actions can also be analyzed with
+`openfe_relative_binding_free_energy` (kcal/mol, MIN). Use the same protein,
+reference and recorded calculation scope across sources. The zero-valued
+reference is excluded from candidate plots; more negative values indicate more
+favorable binding relative to that reference. Network-fit uncertainties are not
+uncertainties of these reference differences.
