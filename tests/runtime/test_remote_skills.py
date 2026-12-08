@@ -14,6 +14,7 @@ from rdkit import Chem
 from rdkit.Chem import AllChem
 
 from sable_runtime.registry import SkillRegistry
+from sable_runtime.diagnostics import capture_error
 
 
 ROOT = Path(__file__).resolve().parents[2] / 'skills'
@@ -73,13 +74,17 @@ def test_packages_install_and_every_schema_is_closed(skill):
 
 
 @pytest.mark.parametrize('skill', PACKAGES)
-def test_http_single_attempt_bounded_and_sanitized(skill, monkeypatch):
+@pytest.mark.parametrize('error_format', ['json', 'text'])
+def test_http_single_attempt_bounded_and_sanitized(skill, error_format, monkeypatch):
     remote = module(skill)
     calls, settings = [], []
     real_client = httpx.Client
     def respond(request):
         calls.append(request)
-        return httpx.Response(503, text='private-fixture-token')
+        if error_format == 'json':
+            return httpx.Response(503, json={'error': {'message':'Provider is warming up private-fixture-token',
+                                                      'input':'excluded-request-payload'}})
+        return httpx.Response(503, text='Provider is warming up private-fixture-token')
     class client(real_client):
         def __init__(self, **kwargs):
             settings.append(kwargs.copy())
@@ -94,6 +99,11 @@ def test_http_single_attempt_bounded_and_sanitized(skill, monkeypatch):
             remote._request(context(), 'POST', '/submit', json={})
     assert len(calls) == 1
     assert 'private-fixture-token' not in str(error.value)
+    diagnostics = capture_error(error.value, phase='submit', secrets=(context().secret,))
+    assert diagnostics['http_status'] == 503
+    assert 'Provider is warming up' in json.dumps(diagnostics['provider_error'])
+    assert 'private-fixture-token' not in json.dumps(diagnostics)
+    assert 'excluded-request-payload' not in json.dumps(diagnostics)
     if skill == 'boltz-platform':
         assert calls[0].headers['x-api-key'] == 'private-fixture-token'
     else:
@@ -101,6 +111,32 @@ def test_http_single_attempt_bounded_and_sanitized(skill, monkeypatch):
     assert settings[0]['follow_redirects'] is False
     assert settings[0]['timeout'].connect == 5
     assert settings[0]['timeout'].read == 20
+
+
+@pytest.mark.parametrize('skill', ['boltz', 'boltz-platform', 'openfe'])
+def test_terminal_provider_failure_keeps_its_redacted_explanation(skill, monkeypatch):
+    remote = module(skill)
+    response = {'status':'failed', 'error':'Provider calculation failed: private-fixture-token'}
+    if skill == 'boltz':
+        monkeypatch.setattr(remote, '_request', Mock(return_value=response))
+        result = remote.poll_prediction('job-a', {}, context())
+    elif skill == 'boltz-platform':
+        monkeypatch.setattr(remote, '_call', Mock(return_value=response))
+        result = remote.poll('job-a', {}, context())
+    else:
+        monkeypatch.setattr(remote, '_summary', Mock(return_value={'last_operation':{**response, 'operation':'prep'}}))
+        result = remote.poll_stage('job-a', {'campaign_name':'job-a', 'stage':'prep'}, context())
+    assert result['status'] == 'failed' and 'result' not in result
+    assert result['diagnostics']['provider_error']['error'] == 'Provider calculation failed: [REDACTED]'
+
+
+def test_stoplight_preserves_exclusions_when_every_row_fails(monkeypatch):
+    remote = module('stoplight')
+    monkeypatch.setattr(remote, '_request', Mock(return_value=b'SMILES,HBD\nCCO,N/A\n'))
+    result = remote.submit({'molecules':[{'id':'invalid-row', 'smiles':'CCO'}]}, context())
+    assert result['status'] == 'failed'
+    assert result['diagnostics']['details']['exclusions'] == [
+        {'id':'invalid-row', 'reason':'Missing finite HBD validity value'}]
 
 
 def test_stoplight_terminal_csv_identity_partial_and_native_names(monkeypatch):
@@ -407,8 +443,8 @@ def test_real_runtime_queues_then_drives_stoplight_once(tmp_path, monkeypatch):
     bindings = {'stoplight': ServiceBinding('https://stoplight.invalid')}
     jobs = JobManager(ledger, registry, services=bindings)
     executor = Executor(registry, ledger, services=bindings, jobs=jobs,
-                        grants={'alice': {('stoplight', '1.0.0', 'characterize')}})
-    action = Action(campaign_id='owned', action_id='measure', skill_id='stoplight', skill_version='1.0.0',
+                        grants={'alice': {('stoplight', manifest('stoplight')['version'], 'characterize')}})
+    action = Action(campaign_id='owned', action_id='measure', skill_id='stoplight', skill_version=manifest('stoplight')['version'],
                     skill_digest=digest, operation_id='characterize',
                     inputs={'molecules': [{'id': 'ethanol', 'smiles': 'CCO'}]})
     receipt = executor.execute(action, owner='alice')

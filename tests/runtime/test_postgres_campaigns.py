@@ -43,6 +43,31 @@ def service(ledger):
     return CampaignService(ledger, registry, {('dataset-summary', '1.0.0')})
 
 
+def test_submission_rejection_diagnostics_persist_without_resubmission(storage, tmp_path, monkeypatch):
+    from sable_runtime.diagnostics import DiagnosticError
+    ledger, alice, bob = storage
+    fixture = remote_fixture.__wrapped__(tmp_path)
+    ledger.create_campaign('campaign', alice, Budget(max_actions=3, max_units=3))
+    jobs = JobManager(ledger, fixture.registry, services=fixture.services, clock=lambda: fixture.clock[0])
+    executor = Executor(fixture.registry, ledger, grants={alice: {('remote', '1.0.0', 'run')}}, jobs=jobs)
+    receipt = executor.execute(fixture.action, owner=alice)
+    calls = []
+    def reject(*args):
+        calls.append(1)
+        raise DiagnosticError('HEALER API request failed', http_status=400, submission_rejected=True,
+                              provider_error={'detail': "Unknown building block library: 'US_stock'"})
+    monkeypatch.setattr(fixture.registry, 'remote_handler', lambda *args: reject)
+    assert jobs.drive('campaign', receipt['job_id'], alice)['error'] == 'submission_rejected'
+    resumed = JobManager(Ledger.configured(), fixture.registry, services=fixture.services)
+    saved = resumed.drive('campaign', receipt['job_id'], alice)
+    assert saved['status'] == 'failed' and saved['diagnostics']['http_status'] == 400
+    assert len(calls) == 1
+    assert any(e['kind'] == 'job_failed' and e['payload']['diagnostics'] == saved['diagnostics']
+               for e in ledger.events('campaign', alice))
+    with pytest.raises(PermissionError):
+        resumed.list('campaign', bob)
+
+
 def test_report_rejection_pause_persists_with_its_feedback(storage, monkeypatch):
     from sable_runtime.runner import CampaignRunner
 

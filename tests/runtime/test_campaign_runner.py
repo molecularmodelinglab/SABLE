@@ -106,7 +106,8 @@ def test_remote_job_completion_automatically_returns_to_model(tmp_path):
     assert len(model.contexts)==3
 
 
-def test_configuration_failure_pauses_instead_of_retries(service):
+def test_configuration_failure_pauses_instead_of_retries(service, monkeypatch):
+    monkeypatch.setenv('OPENAI_API_KEY', 'provider secret must not be exposed')
     state=service.create('alice','Analyze')
     service.execution(state['id'],'alice','running')
     calls=[]
@@ -118,6 +119,10 @@ def test_configuration_failure_pauses_instead_of_retries(service):
     result=service.get(state['id'],'alice')
     assert len(calls)==1 and result['execution_mode']=='paused'
     assert 'secret' not in result['execution_error']
+    assert result['diagnostics']['phase']=='scheduler'
+    assert result['diagnostics']['message']=='[REDACTED]'
+    event=next(e for e in service.ledger.events(state['id'],'alice') if e['kind']=='campaign_paused')
+    assert event['payload']['diagnostics']==result['diagnostics']
 
 
 def test_upload_requires_a_pause_or_clarification(service):

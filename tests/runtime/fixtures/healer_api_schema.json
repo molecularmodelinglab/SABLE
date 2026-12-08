@@ -1,0 +1,283 @@
+{
+  "source": "https://github.com/eneskelestemur/healer/blob/95ee6489c9fd77b09d06eab72390f91ca21568e6/healer/web/models.py",
+  "revision": "95ee6489c9fd77b09d06eab72390f91ca21568e6",
+  "models": {
+    "MoleculeRequest": {
+      "properties": {
+        "molecule": {
+          "description": "SMILES string of the query molecule",
+          "title": "Molecule",
+          "type": "string"
+        },
+        "bb_source": {
+          "default": "test",
+          "description": "Building block source (e.g., 'test', 'US_stock')",
+          "title": "Bb Source",
+          "type": "string"
+        },
+        "reaction_tags": {
+          "description": "List of reaction tags to filter reactions",
+          "items": {
+            "type": "string"
+          },
+          "title": "Reaction Tags",
+          "type": "array"
+        },
+        "custom_sites": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom split sites as list of (atom_idx1, atom_idx2) tuples",
+          "title": "Custom Sites"
+        },
+        "sim_threshold": {
+          "default": 0.15,
+          "description": "Similarity threshold for BB selection",
+          "title": "Sim Threshold",
+          "type": "number"
+        },
+        "n_compositions": {
+          "default": 10,
+          "description": "Number of compositions to generate",
+          "title": "N Compositions",
+          "type": "integer"
+        },
+        "randomize_compositions": {
+          "default": false,
+          "description": "Whether to randomize composition order",
+          "title": "Randomize Compositions",
+          "type": "boolean"
+        },
+        "random_seed": {
+          "default": -1,
+          "description": "Random seed (-1 for no seed)",
+          "title": "Random Seed",
+          "type": "integer"
+        },
+        "retro_tree_depth": {
+          "default": 1,
+          "description": "Depth of retrosynthesis tree",
+          "title": "Retro Tree Depth",
+          "type": "integer"
+        },
+        "min_frag_size": {
+          "default": 3,
+          "description": "Minimum fragment size",
+          "title": "Min Frag Size",
+          "type": "integer"
+        },
+        "max_bbs_per_frag": {
+          "default": -1,
+          "description": "Most similar building blocks kept per fragment; <= 0 uses sim_threshold instead",
+          "title": "Max Bbs Per Frag",
+          "type": "integer"
+        },
+        "shuffle_bb_order": {
+          "default": false,
+          "description": "Shuffle building block order",
+          "title": "Shuffle Bb Order",
+          "type": "boolean"
+        },
+        "max_evals_per_comp": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max reaction attempts per composition",
+          "title": "Max Evals Per Comp"
+        },
+        "max_products_per_comp": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max products per composition",
+          "title": "Max Products Per Comp"
+        },
+        "max_total_products": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max total products",
+          "title": "Max Total Products"
+        },
+        "use_fragment_healer": {
+          "default": false,
+          "description": "Force use of FragmentHEALER",
+          "title": "Use Fragment Healer",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "molecule"
+      ],
+      "title": "MoleculeRequest",
+      "type": "object"
+    },
+    "SiteRequest": {
+      "properties": {
+        "molecule": {
+          "description": "SMILES string of the query molecule",
+          "title": "Molecule",
+          "type": "string"
+        },
+        "bb_source": {
+          "default": "test",
+          "description": "Building block source",
+          "title": "Bb Source",
+          "type": "string"
+        },
+        "reaction_tags": {
+          "description": "List of reaction tags",
+          "items": {
+            "type": "string"
+          },
+          "title": "Reaction Tags",
+          "type": "array"
+        },
+        "reactive_sites": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of reactive atom indices",
+          "title": "Reactive Sites"
+        },
+        "rules": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Property rules (min, max)",
+          "title": "Rules"
+        },
+        "struct_rules": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "description": "SMARTS patterns for structure rules",
+          "title": "Struct Rules"
+        },
+        "shuffle_bb_order": {
+          "default": false,
+          "description": "Shuffle building block order",
+          "title": "Shuffle Bb Order",
+          "type": "boolean"
+        },
+        "max_evals_per_comp": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max reaction attempts per composition",
+          "title": "Max Evals Per Comp"
+        },
+        "max_products_per_comp": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max products per composition",
+          "title": "Max Products Per Comp"
+        },
+        "max_total_products": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Max total products",
+          "title": "Max Total Products"
+        }
+      },
+      "required": [
+        "molecule"
+      ],
+      "title": "SiteRequest",
+      "type": "object"
+    }
+  }
+}

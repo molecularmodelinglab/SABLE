@@ -95,15 +95,17 @@ def test_invalid_decisions_do_not_create_evidence(service, choice):
     assert state['report'] is None
 
 
-def test_model_failure_is_generic_and_consumes_turn(service):
+def test_model_failure_retains_details_redacts_key_and_consumes_turn(service):
     class Failure:
         identity = 'failure'
+        api_key = 'secret-provider-detail'
         def decide(self, context):
-            raise RuntimeError('secret-provider-detail')
+            raise RuntimeError('Provider rejected ' + self.api_key)
     state = service.create('alice', 'Inspect CCO')
     state = service.advance(state['id'], 'alice', Failure())
     assert state['turns'] == 1 and state['status'] == 'failed'
     assert 'secret-provider-detail' not in json.dumps(service.ledger.events(state['id'], 'alice'))
+    assert state['diagnostics']['message'] == 'Provider rejected [REDACTED]'
 
 
 def test_bounded_turns_and_concurrent_advance(service):

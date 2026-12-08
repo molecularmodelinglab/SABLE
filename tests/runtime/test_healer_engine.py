@@ -1,9 +1,8 @@
-"""HEALER scientific parity, count accounting, and legacy compatibility."""
+"""HEALER scientific parity, count accounting, and failure handling."""
 from hashlib import sha256
 from pathlib import Path
 import importlib.util
 import json
-import shutil
 
 import pytest
 
@@ -11,9 +10,9 @@ pytest.importorskip('healer')
 import pandas as pd
 
 from sable_runtime import healer_engine
+from sable_runtime.enumeration import healer_settings
 from sable_runtime.local_worker import run_snapshot, run_worker
 from sable_runtime.registry import SkillRegistry
-from sable_runtime.skill_store import SkillStore
 
 SKILL = Path(__file__).resolve().parents[2] / 'skills' / 'healer'
 FIXTURES = Path(__file__).with_name('fixtures')
@@ -21,6 +20,10 @@ FIXTURES = Path(__file__).with_name('fixtures')
 # records library versions; refresh deliberately when upgrading scientific data.
 BASELINE = json.loads((FIXTURES / 'healer_baseline.json').read_text())
 CASES = {case['name']: case for case in BASELINE['cases']}
+
+
+def current_payload(payload):
+    return {**healer_settings(payload, local=True), **payload}
 
 
 def summarize(output):
@@ -34,13 +37,13 @@ def summarize(output):
 def skill():
     registry = SkillRegistry()
     registry.install(SKILL)
-    return registry.get('healer', '1.2.1')
+    return registry.get('healer', '1.4.0')
 
 
 @pytest.mark.parametrize('name', CASES)
 def test_real_worker_matches_pre_extraction_results_and_reaction_rows(skill, name):
     case = CASES[name]
-    output = run_worker(skill, 'compute', case['payload'])
+    output = run_worker(skill, 'compute', current_payload(case['payload']))
     assert summarize(output) == case['expected']
     assert len(output['products']) <= case['payload']['max_total_products']
 
@@ -56,7 +59,7 @@ class BlockLegacyImports(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, BlockLegacyImports())
 '''
     entry = skill.manifest.workers['compute']
-    output = run_snapshot(entry, guard + skill.files[entry.file], CASES['molecule']['payload'])
+    output = run_snapshot(entry, guard + skill.files[entry.file], current_payload(CASES['molecule']['payload']))
     assert summarize(output) == CASES['molecule']['expected']
 
 
@@ -96,7 +99,7 @@ def test_duplicate_filter_and_cap_accounting(monkeypatch, stock, cap, products, 
     backend = RecordedEnumerator()
     monkeypatch.setattr(healer_engine, 'create_enumerator', lambda **kwargs: backend)
     payload = {**CASES['molecule']['payload'], 'stock': stock, 'max_total_products': cap}
-    output = load_worker().run(payload)
+    output = load_worker().run(current_payload(payload))
     assert output['products'] == products
     assert output['source_count'] == 4
     assert output['backend_filtered_count'] == filtered
@@ -104,79 +107,21 @@ def test_duplicate_filter_and_cap_accounting(monkeypatch, stock, cap, products, 
     assert backend.limits['max_total_products'] == cap
 
 
-def test_empty_filtered_result_and_legacy_error_contract(monkeypatch):
-    from schemas.errors import ToolError
-    from schemas.tool_schemas import EnumerationRequest
-    from tools import healer_enumerator_tool as legacy
-
+def test_empty_filtered_result_keeps_source_counts(monkeypatch):
     backend = RecordedEnumerator()
     backend.rows['Similarity_to_query'] = 0.1
     monkeypatch.setattr(healer_engine, 'create_enumerator', lambda **kwargs: backend)
-    monkeypatch.setattr(legacy, 'create_enumerator', lambda **kwargs: backend)
     payload = {**CASES['molecule']['payload'], 'stock': 'US_stock'}
-    output = load_worker().run(payload)
+    output = load_worker().run(current_payload(payload))
     assert output['products'] == output['rows'] == []
     assert output['source_count'] == output['backend_filtered_count'] == 4
-    adapter = legacy.HealerEnumeratorTool(execution_mode='internal', bb_source='US_stock')
-    assert adapter._enumerator is backend
-    assert adapter._run(molecule='CCO') == 'No molecules were generated that met the criteria.'
-    with pytest.raises(ToolError) as failure:
-        adapter.enumerate(EnumerationRequest(starting_smiles='CCO'))
-    assert failure.value.code == 'ENUMERATOR_FAILED'
 
 
-def test_legacy_internal_options_and_structured_result(monkeypatch):
-    from schemas.tool_schemas import EnumerationRequest
-    from tools import healer_enumerator_tool as legacy
-
-    backend = RecordedEnumerator()
-    monkeypatch.setattr(legacy, 'create_enumerator', lambda **kwargs: backend)
-    adapter = legacy.HealerEnumeratorTool(execution_mode='internal', bb_source='US_stock', max_total_products=7)
-    assert adapter._run(molecule='CCO', n_compositions=4, random_seed=9,
-                        randomize_compositions=False, custom_split_sites=[(1, 2)],
-                        retro_tree_depth=3, min_frag_size=2, max_evals_per_comp=123) == {'mol_0': 'CCO', 'mol_1': 'CCC'}
-    assert backend.query == {'query_mol': 'CCO', 'n_compositions': 4, 'random_seed': 9,
-                             'randomize_compositions': False, 'custom_split_sites': [(1, 2)],
-                             'retro_tree_depth': 3, 'min_frag_size': 2}
-    assert backend.limits == {'optimizer': None, 'max_total_products': 7, 'max_evals_per_comp': 123}
-    result = adapter.enumerate(EnumerationRequest(starting_smiles='CCO', max_molecules=5))
-    assert result.count == 2 and result.molecules == {'mol_0': 'CCO', 'mol_1': 'CCC'}
-    assert backend.query['n_compositions'] == 5
-    assert result.metadata == {'tool_id': 'healer', 'healer_mode': 'MoleculeHEALER',
-                               'starting_smiles': 'CCO', 'execution_mode': 'internal'}
-
-
-def test_engine_errors_are_translated_only_by_legacy_adapter(monkeypatch):
-    from schemas.errors import ToolError
-    from tools import healer_enumerator_tool as legacy
-
+def test_engine_errors_propagate_to_worker(monkeypatch):
     backend = RecordedEnumerator()
     def reject(**kwargs):
         raise ValueError('invalid query')
     backend.set_query_mol = reject
+    monkeypatch.setattr(healer_engine, 'create_enumerator', lambda **kwargs: backend)
     with pytest.raises(ValueError, match='invalid query'):
-        healer_engine.enumerate_molecules(backend, healer_mode='MoleculeHEALER', bb_source='test', molecule='invalid')
-    monkeypatch.setattr(legacy, 'create_enumerator', lambda **kwargs: backend)
-    adapter = legacy.HealerEnumeratorTool(execution_mode='internal', bb_source='test')
-    with pytest.raises(ToolError, match='Error in HealerEnumeratorTool: invalid query') as failure:
-        adapter._run(molecule='invalid')
-    assert failure.value.code == 'EXCEPTION' and failure.value.tool == 'healer'
-
-
-def test_upgrade_preserves_pinned_worker_and_private_enumerator_access(tmp_path):
-    legacy = tmp_path / 'legacy'
-    shutil.copytree(SKILL, legacy)
-    manifest = json.loads((legacy / 'manifest.json').read_text())
-    manifest['version'] = '1.2.0'
-    (legacy / 'manifest.json').write_text(json.dumps(manifest))
-    (legacy / 'worker.py').write_bytes((FIXTURES / 'healer_worker_1_2_0.py').read_bytes())
-    store = SkillStore(tmp_path / 'installed')
-    old = store.install(legacy, activate=True)
-    store.install(SKILL, activate=True)
-    registry, allowed, selected = store.load()
-    assert {('healer', '1.2.0'), ('healer', '1.2.1')} <= allowed
-    assert selected == {('healer', '1.2.1')}
-    assert registry.get('healer', '1.2.0').digest == old['digest']
-    for version in ('1.2.0', '1.2.1'):
-        output = run_worker(registry.get('healer', version), 'compute', CASES['molecule']['payload'])
-        assert summarize(output) == CASES['molecule']['expected']
+        load_worker().run(current_payload(CASES['molecule']['payload']))

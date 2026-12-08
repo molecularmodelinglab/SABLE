@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 pytest.importorskip('baybe')
 pytest.importorskip('healer')
 
@@ -13,6 +14,7 @@ from sable_runtime.ledger import Ledger
 from sable_runtime.registry import SkillRegistry
 from baseline_worker import baseline_worker
 from sable_runtime.science import filter_library, measurements
+from sable_runtime.healer_config import CONFIG_PATH
 
 SKILLS = Path(__file__).resolve().parents[2] / 'skills'
 
@@ -28,7 +30,7 @@ def setup(tmp_path):
     reg = registry()
     ledger = Ledger(tmp_path / 'science.sqlite')
     ledger.create_campaign('science', 'alice', Budget(max_actions=24, max_units=32))
-    versions = {'healer': '1.2.1', 'baybe': '1.2.1', 'rdkit-descriptors': '1.3.0'}
+    versions = {'healer': '1.4.0', 'baybe': '1.2.1', 'rdkit-descriptors': '1.3.0'}
     grants = {(name, version, op.id) for name, version in versions.items()
               for op in reg.get(name, version).manifest.operations}
     executor = Executor(reg, ledger, grants={'alice': grants})
@@ -143,10 +145,15 @@ def test_measurement_units_identity_and_versions():
         measurements({'library':library,'measurement':altered},'library',['measurement'],objectives('single'))
 
 
-def test_real_healer_enumeration_preserves_constraints(tmp_path):
+def test_real_healer_enumeration_preserves_constraints(tmp_path, monkeypatch):
+    config = yaml.safe_load(CONFIG_PATH.read_text())
+    config['defaults']['stock'] = 'test'
+    path = tmp_path / 'healer.yml'
+    path.write_text(yaml.safe_dump(config))
+    monkeypatch.setenv('SABLE_HEALER_CONFIG', str(path))
     execute, _, _ = setup(tmp_path)
     library = execute('healer','enumerate','library',{'starting_smiles':'CC(=O)Nc1ccccc1',
-                      'max_candidates':32,'n_compositions':4,'scaffold_smarts':'c1ccccc1',
+                      'max_total_products':32,'n_compositions':4,'scaffold_smarts':'c1ccccc1',
                       'property_filters':[{'property':'molecular_weight','minimum':80,'maximum':500}],'seed':42})
     assert library['candidates'], 'Packaged building-block fixture should yield analogues'
     assert library['provenance']['reaction_rows']
