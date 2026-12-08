@@ -19,6 +19,9 @@ def service_scope(endpoint):
 
 def calculation_scope(context):
     conditions = {key: context[key] for key in SCOPE_FIELDS}
+    # Preserve hashes for older pinned packages, which did not record a profile.
+    if 'execution_profile' in context:
+        conditions['execution_profile'] = context['execution_profile']
     return 'openfe-rbfe:' + sha256(json.dumps(conditions, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
@@ -51,12 +54,14 @@ def bind_recommendation(results, action_id, payload, endpoint):
         'service_scope_id': service_scope(endpoint), 'repeats': payload['repeats'],
         'pose': 'mcs', 'network': 'radial', 'settings': 'provider_defaults',
     }
+    if 'execution_profile' in payload:
+        context['execution_profile'] = payload['execution_profile']
     context['scope_id'] = calculation_scope(context)
     for previous in results.values():
         prior = previous.get('optimization_context')
         if (prior and prior.get('library_action_id') == library_id
                 and prior.get('scope_id') != context['scope_id']):
-            raise ValueError('Keep the same RBFE target, reference structure, service and calculation settings across rounds')
+            raise ValueError('Keep the same RBFE target, reference structure, service, execution profile and calculation settings across rounds')
     return context
 
 
@@ -64,6 +69,8 @@ def validate_service(payload, endpoint):
     context = payload.get('optimization_context')
     if context and context['service_scope_id'] != service_scope(endpoint):
         raise ValueError('The adaptive RBFE service changed; preserve the recorded calculation scope')
+    if context and context.get('execution_profile') != payload.get('execution_profile'):
+        raise ValueError('The adaptive RBFE execution profile differs from its recorded calculation scope')
 
 
 def _number(value):

@@ -2,6 +2,7 @@
 import hashlib
 import io
 import math
+import os
 import re
 from collections import Counter
 
@@ -9,6 +10,11 @@ from rdkit import Chem
 
 from sable_runtime.common_core import RBFE_MIN_CORE_FRACTION, score_candidates
 from sable_runtime.science import canonical
+
+
+def _execution_profile():
+    # Capture deployment configuration before queueing; workers must replay it.
+    return os.environ.get('OPENFE_EXECUTION_PROFILE', '').strip() or 'local'
 
 
 def _validate_ligand(text, smiles):
@@ -60,6 +66,7 @@ def _validate_ligands(inputs):
 def create(inputs, context):
     similarity = _validate_ligands(inputs)
     payload = dict(inputs)
+    payload['execution_profile'] = _execution_profile()
     if similarity is not None:
         payload['similarity_filter'] = similarity
     payload.pop('protein_artifact_id')
@@ -161,7 +168,8 @@ def create_from_boltz(inputs, context):
     if not selected or not set(selected) <= recorded.keys():
         raise ValueError('Select completed Boltz molecule IDs, including the reference for a network')
     ligands = [{'id': identity, 'smiles': recorded[identity][0]['smiles']} for identity in selected]
-    payload = {'protocol': inputs['protocol'], 'ligands': ligands, 'repeats': inputs.get('repeats', 3)}
+    payload = {'protocol': inputs['protocol'], 'ligands': ligands, 'repeats': inputs.get('repeats', 3),
+               'execution_profile': _execution_profile()}
     if 'reference' in inputs:
         payload['reference'] = inputs['reference']
     similarity = _validate_ligands(payload)
@@ -211,8 +219,9 @@ def _previous(inputs, context):
         raise ValueError('OpenFE campaign does not belong to this campaign')
     payload = {key: previous[key] for key in (
         'campaign_name', 'origin_action_id', 'protocol', 'ligands', 'reference', 'repeats', 'stage')}
-    if 'optimization_context' in previous:
-        payload['optimization_context'] = previous['optimization_context']
+    for key in ('execution_profile', 'optimization_context'):
+        if key in previous:
+            payload[key] = previous[key]
     return payload
 
 

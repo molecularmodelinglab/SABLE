@@ -42,8 +42,9 @@ def _path(payload):
 def _record(payload, kind='openfe_campaign'):
     record = {'kind': kind, **{key: payload[key] for key in (
         'campaign_name', 'origin_action_id', 'protocol', 'ligands', 'reference', 'repeats', 'stage')}}
-    if 'optimization_context' in payload:
-        record['optimization_context'] = payload['optimization_context']
+    for key in ('execution_profile', 'optimization_context'):
+        if key in payload:
+            record[key] = payload[key]
     return record
 
 
@@ -52,6 +53,8 @@ def submit_create(payload, context):
         validate_service(payload, context.service.endpoint)
     campaign = {'name': payload['campaign_name'], 'protocol': payload['protocol'],
                 'execution': {'repeats': payload['repeats']}}
+    if 'execution_profile' in payload:
+        campaign['execution']['profile'] = payload['execution_profile']
     predicted = payload.get('coordinate_source') == 'boltz'
     files = [] if predicted else [('files', ('protein.pdb', payload['protein_pdb'].encode(), 'chemical/x-pdb'))]
     ligands = []
@@ -215,8 +218,9 @@ def poll_collect(remote_id, payload, context):
     base = {'kind': 'free_energy', 'campaign_name': payload['campaign_name'],
             'protocol': payload['protocol'], 'units': 'kcal/mol',
             'reference': payload['reference'], 'failed_runs': failed}
-    if 'optimization_context' in payload:
-        base['optimization_context'] = payload['optimization_context']
+    for key in ('execution_profile', 'optimization_context'):
+        if key in payload:
+            base[key] = payload[key]
     if payload['protocol'] == 'abfe':
         indexed = _index(data, 'ligand')
         if set(indexed) - set(payload['ligands']):

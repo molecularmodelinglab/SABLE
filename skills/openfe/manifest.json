@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "id": "openfe",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Run OpenFE free energies from Boltz structures or owned uploads, enforce MCS core coverage for RBFE, and feed validated RBFE values into adaptive BayBE rounds.",
   "operations": [
     {
       "id": "create",
       "handler": "create",
-      "description": "Upload owned PDB/SDF artifacts into a new campaign; uses server default execution profile.",
+      "description": "Upload owned PDB/SDF artifacts into a new campaign using the configured OPENFE_EXECUTION_PROFILE.",
       "input_schema": {
         "type": "object",
         "additionalProperties": false,
@@ -383,6 +383,11 @@
           },
           "optimization_context": {
             "$ref": "#/$defs/optimization_context"
+          },
+          "execution_profile": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Execution profile captured from deployment configuration at campaign creation."
           }
         },
         "required": [
@@ -475,6 +480,11 @@
               "scope_id": {
                 "type": "string",
                 "pattern": "^openfe-rbfe:[a-f0-9]{64}$"
+              },
+              "execution_profile": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Execution profile captured from deployment configuration at campaign creation."
               }
             },
             "required": [
@@ -573,6 +583,11 @@
           },
           "optimization_context": {
             "$ref": "#/$defs/optimization_context"
+          },
+          "execution_profile": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Execution profile captured from deployment configuration at campaign creation."
           }
         },
         "required": [
@@ -665,6 +680,11 @@
               "scope_id": {
                 "type": "string",
                 "pattern": "^openfe-rbfe:[a-f0-9]{64}$"
+              },
+              "execution_profile": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Execution profile captured from deployment configuration at campaign creation."
               }
             },
             "required": [
@@ -920,6 +940,11 @@
           },
           "optimization_context": {
             "$ref": "#/$defs/optimization_context"
+          },
+          "execution_profile": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Execution profile captured from deployment configuration at campaign creation."
           }
         },
         "required": [
@@ -1149,6 +1174,11 @@
               "scope_id": {
                 "type": "string",
                 "pattern": "^openfe-rbfe:[a-f0-9]{64}$"
+              },
+              "execution_profile": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Execution profile captured from deployment configuration at campaign creation."
               }
             },
             "required": [

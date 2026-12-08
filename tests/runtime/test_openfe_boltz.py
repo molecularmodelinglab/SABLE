@@ -108,11 +108,13 @@ def prepare(provider='self_hosted', file_format='cif', protocol='rbfe'):
 @pytest.mark.parametrize('file_format', ['cif', 'pdb'])
 @pytest.mark.parametrize('protocol', ['rbfe', 'septop', 'abfe'])
 def test_completed_boltz_structures_become_valid_combined_structure_requests(provider, file_format, protocol, monkeypatch):
+    monkeypatch.setenv('OPENFE_EXECUTION_PROFILE', 'local_multi')
     inputs, context, artifacts = prepare(provider, file_format, protocol)
     Draft202012Validator(INPUT).validate(inputs)
     assert load('operations').create_from_boltz(inputs, context)['kind'] == 'remote_job'
     payload = context.submit_job.call_args.args[1]
     assert payload['repeats'] == 3
+    assert payload['execution_profile'] == 'local_multi'
     assert payload['coordinate_source'] == 'boltz'
     assert [row['id'] for row in payload['ligands']] == ['seed', 'candidate']
     assert {row['artifact_id'] for row in payload['structure_sources']} == set(artifacts)
@@ -126,6 +128,8 @@ def test_completed_boltz_structures_become_valid_combined_structure_requests(pro
     Draft202012Validator(MANIFEST['remote_jobs']['create']['output_schema']).validate(result['result'])
     assert request.call_args.args[1:] == ('POST', '/campaigns/upload')
     campaign = json.loads(request.call_args.kwargs['data']['campaign'])
+    assert campaign['execution'] == {'profile': 'local_multi', 'repeats': 3}
+    assert result['result']['execution_profile'] == 'local_multi'
     files = request.call_args.kwargs['files']
     assert [file[1][0] for file in files] == [f'complex_0.{file_format}', f'complex_1.{file_format}']
     assert [file[1][1].decode() for file in files] == list(artifacts.values())

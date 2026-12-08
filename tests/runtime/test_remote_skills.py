@@ -359,6 +359,46 @@ def test_openfe_upload_and_readonly_recovery(monkeypatch):
     assert request.call_args.args[1:] == ('GET', '/campaigns/' + payload['campaign_name'])
 
 
+@pytest.mark.parametrize('profile,expected', [(None, 'local'), ('   ', 'local'), (' local_multi ', 'local_multi')])
+@pytest.mark.parametrize('protocol', ['rbfe', 'septop', 'abfe'])
+def test_owned_upload_captures_configured_profile_before_queueing(protocol, profile, expected, monkeypatch):
+    if profile is None:
+        monkeypatch.delenv('OPENFE_EXECUTION_PROFILE', raising=False)
+    else:
+        monkeypatch.setenv('OPENFE_EXECUTION_PROFILE', profile)
+    ops, remote = module('openfe', 'operations'), module('openfe')
+    artifacts = {'protein': 'ATOM  fixture', 'ref': ligand_sdf('CCO'), 'candidate': ligand_sdf('CCCO')}
+    queued = Mock(return_value={'kind': 'remote_job', 'job_id': 'fixture', 'status': 'queued'})
+    inputs = {'protocol': protocol, 'protein_artifact_id': 'protein', 'repeats': 4,
+              'ligands': [{'id': 'ref', 'smiles': 'CCO', 'artifact_id': 'ref'},
+                          {'id': 'candidate', 'smiles': 'CCCO', 'artifact_id': 'candidate'}]}
+    if protocol != 'abfe': inputs['reference'] = 'ref'
+    ops.create(inputs, context(read_artifact=artifacts.__getitem__, submit_job=queued))
+    payload = queued.call_args.args[1]
+    monkeypatch.setenv('OPENFE_EXECUTION_PROFILE', 'different_worker_profile')
+    request = Mock(return_value={'name': payload['campaign_name'], 'protocol': protocol})
+    monkeypatch.setattr(remote, '_request', request)
+    result = validate('openfe', 'create', remote.submit_create(payload, context()))
+    campaign = json.loads(request.call_args.kwargs['data']['campaign'])
+    assert campaign['execution'] == {'profile': expected, 'repeats': 4}
+    assert result['result']['execution_profile'] == expected
+    recovered = validate('openfe', 'create', remote.poll_create(payload['campaign_name'], payload, context()))
+    assert recovered == result
+
+
+def test_legacy_payload_is_not_relabelled_with_current_deployment_profile(monkeypatch):
+    remote = module('openfe')
+    payload = {**openfe_payload(), 'protein_pdb': 'ATOM fixture', 'ligands': [
+        {'id': 'ref', 'smiles': 'CCO', 'sdf': ligand_sdf()},
+        {'id': 'candidate', 'smiles': 'CC', 'sdf': ligand_sdf('CC')}]}
+    monkeypatch.setenv('OPENFE_EXECUTION_PROFILE', 'local_multi')
+    request = Mock(return_value=summary(payload))
+    monkeypatch.setattr(remote, '_request', request)
+    result = validate('openfe', 'create', remote.submit_create(payload, context()))
+    assert 'profile' not in json.loads(request.call_args.kwargs['data']['campaign'])['execution']
+    assert 'execution_profile' not in result['result']
+
+
 def test_openfe_poll_never_advances_or_gathers(monkeypatch):
     remote = module('openfe')
     payload = openfe_payload()

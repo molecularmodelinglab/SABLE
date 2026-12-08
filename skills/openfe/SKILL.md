@@ -42,6 +42,15 @@ are not assumed to be pre-aligned. ABFE keeps each complex's own frame.
 Use three repeats when the user has not specified a count (the
 `create_from_boltz` default); preserve an explicit count within 1–20. Boltz scores
 are not free energies and must not replace OpenFE's requested objective.
+Both creation operations send `execution.profile` from the deployment's
+`OPENFE_EXECUTION_PROFILE` (for example, `local_multi`), falling back to the
+explicit name `local` only when unset or blank. The profile name must be defined
+on the OpenFE server. Do not ask the user to repeat an already configured profile
+or supply backend/GPU settings as model arguments. Its definition remains on the
+server. The chosen name is captured before queueing and retained through prep,
+plan, submit and collection; later environment changes cannot alter a queued job.
+Already-created provider campaigns keep their stored profile. A running campaign
+cannot be switched by editing its manifest or changing SABLE's environment.
 BayBE supports adaptive RBFE through `openfe_relative_binding_free_energy` in
 `MIN` mode. For this workflow, set `recommendation_action_id` to the recorded
 BayBE batch; the selected ligands must exactly match that recommendation plus a
@@ -51,7 +60,7 @@ rounds; do not replace them with a fixed panel or Boltz-score optimization.
 
 The linked workflow retains library/candidate identity and calculation scope
 through every phase. Reuse the exact reference artifact and keep protein target,
-reference chemistry/ID, service, repeats, and settings fixed across batches.
+reference chemistry/ID, service, execution profile, repeats, and settings fixed across batches.
 The service's full defaults and version are not reported, so keep the deployment
 and its defaults stable too. After collection, give the completed collect action
 ID to BayBE as a measurement reference. Its validated reference-relative means
@@ -95,8 +104,8 @@ route silently chooses ligand protonation states or resolves ambiguous cofactors
 or multi-ligand files. Upload is limited to 32 ligands (including the reference)
 and 3 MB total coordinate text. These are a narrow subset of the hosted API:
 advanced settings, cofactor specifications, relaxation controls, custom selectors, custom
-networks and execution-profile selection are unsupported. The service chooses its
-default execution profile. Separate PDB/SDF network input preserves supplied poses
+networks and per-operation profile overrides are unsupported. The deployment
+selects the execution profile as described above. Separate PDB/SDF network input preserves supplied poses
 (`keep`); Boltz complex input uses `mcs` for candidates. Both use a radial reference
 network; ABFE disables ligand neutralization.
 
