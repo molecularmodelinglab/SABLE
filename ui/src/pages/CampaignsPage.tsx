@@ -282,9 +282,12 @@ export function CampaignsPage() {
   const status = !campaign ? 'New campaign' : campaign.execution_mode === 'paused' ? campaign.busy ? 'Pausing after the current operation' : 'Paused by you or the scheduler' : campaign.busy ? 'SABLE is working' : ({ awaiting_user: 'Your input is needed', waiting_jobs: campaign.jobs?.some(job => job.status === 'unknown') ? 'A calculation needs review' : 'Calculations in progress', ready: campaign.execution_mode === 'running' ? 'SABLE is planning the next step' : 'Ready to start', completed: 'Campaign complete', failed: 'Campaign needs attention', budget_exhausted: 'Budget approval needed' }[campaign.status] || readable(campaign.status))
   const recordedResults = new Set(campaign?.history?.map(message => message.result?.action_id).filter(Boolean))
   const activityLabel = (event: Event) => {
+    if (event.kind === 'report_rejected') {
+      return record(event.payload) && event.payload.error === 'ranking_required' ? 'Report needs a ranking with the latest measurements' : 'Report needs changes before it can be completed'
+    }
     if (event.kind === 'model_decision' && record(event.payload)) {
       const args = record(event.payload.arguments) ? event.payload.arguments : {}
-      return event.payload.name === 'load_skill' ? `Preparing ${readable(String(args.skill_id || 'a capability'))}` : event.payload.name === 'execute_operation' ? `${readable(String(args.skill_id || 'Tool'))}: ${readable(String(args.operation_id || 'operation'))}` : event.payload.name === 'ask_user' ? 'Requested information' : 'Prepared the report'
+      return event.payload.name === 'load_skill' ? `Preparing ${readable(String(args.skill_id || 'a capability'))}` : event.payload.name === 'execute_operation' ? `${readable(String(args.skill_id || 'Tool'))}: ${readable(String(args.operation_id || 'operation'))}` : event.payload.name === 'ask_user' ? 'Requested information' : 'Checking the report'
     }
     return ({ model_started: 'Planning the next step', action_started: 'Tool operation started', action_succeeded: 'Tool operation completed', action_failed: 'Tool operation failed', agent_step_completed: 'Step completed', job_queued: 'Calculation queued', job_submit_started: 'Sending calculation', job_poll_started: 'Checking calculation', job_succeeded: 'Calculation completed', job_failed: 'Calculation failed', campaign_started: 'Campaign started', campaign_paused: 'Campaign paused', user_message: 'Your reply recorded', artifact_uploaded: 'File added' }[event.kind] || readable(event.kind))
   }

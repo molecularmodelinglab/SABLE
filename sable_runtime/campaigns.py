@@ -193,7 +193,7 @@ class CampaignService:
             db.execute('DELETE FROM campaigns WHERE id=?', (campaign_id,))
         return {'id': campaign_id, 'deleted': True}
 
-    def _save(self, state, owner, kind, payload, busy=False):
+    def _save(self, state, owner, kind, payload, busy=False, pause_reason=None):
         with self.ledger.connect() as db:
             db.begin_write()
             self.ledger.owned(db, state['id'], owner)
@@ -204,6 +204,11 @@ class CampaignService:
             db.execute('UPDATE agent_campaigns SET state=?,busy=?,lease_until=? WHERE id=?',
                        (json.dumps(state, allow_nan=False), int(busy), time.time()+300 if busy else 0, state['id']))
             self.ledger.event(db, state['id'], f"turn-{state['turns']}", kind, payload)
+            if pause_reason:
+                db.execute("UPDATE agent_campaigns SET execution_mode='paused',execution_error=? WHERE id=?",
+                           (pause_reason, state['id']))
+                self.ledger.event(db, state['id'], 'campaign', 'campaign_paused',
+                                  {'reason': pause_reason, 'source': 'report_validation'})
 
     def message(self, campaign_id, owner, message):
         with self.ledger.connect() as db:
@@ -250,7 +255,8 @@ class CampaignService:
             self.ledger.event(db, campaign_id, f"turn-{state['turns']}", 'model_started', {'model': model.identity})
         try:
             # Deliberately omit internal lock/pending fields from model context.
-            context = {key: compact(state[key]) for key in ('history', 'skills', 'loaded', 'results', 'turns', 'max_turns')}
+            context = {key: compact(state[key]) for key in ('skills', 'loaded', 'results', 'turns', 'max_turns')}
+            context['history'] = compact_history(state['history'])
             context['preferences'] = state.get('preferences', {})
             metrics = self.get(campaign_id, owner)['metrics']
             # UI counters are usage, not available balances. The current model
@@ -275,7 +281,16 @@ class CampaignService:
             output = self._act(state, owner, decision)
             state['history'].append({'role': 'assistant', 'decision': decision.model_dump(), 'result': output})
             state['pending'] = None
-            self._save(state, owner, 'agent_step_completed', {'status': state['status']})
+            if decision.name == 'finish' and output.get('error'):
+                recent = state['history'][-3:]
+                repeated = len(recent) == 3 and all(
+                    entry.get('decision', {}).get('name') == 'finish' and entry.get('result') == output
+                    for entry in recent)
+                reason = ('Report validation failed repeatedly. Review the latest report feedback before resuming.'
+                          if repeated else None)
+                self._save(state, owner, 'report_rejected', output, pause_reason=reason)
+            else:
+                self._save(state, owner, 'agent_step_completed', {'status': state['status']})
         except CampaignConflict:
             # An expired operation must never overwrite a recovered campaign.
             return self.get(campaign_id, owner)
@@ -401,6 +416,17 @@ class CampaignService:
         except ValueError as exc:
             raise CampaignConflict(str(exc)) from None
         return self.get(campaign_id, owner)
+
+
+def compact_history(history):
+    """Retain user instructions and recent feedback, without truncating to old turns."""
+    if len(history) <= 16:
+        return [compact(entry) for entry in history]
+    recent_start = len(history) - 16
+    entries = [entry for index, entry in enumerate(history)
+               if entry.get('role') == 'user' or index >= recent_start]
+    return {'items': [compact(entry) for entry in entries], 'total_count': len(history),
+            'truncated': len(entries) < len(history)}
 
 
 def compact(value):
