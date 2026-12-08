@@ -33,7 +33,7 @@ async function view(scenario) {
       if (scenario.loading) return new Promise(() => {})
       return { ok: !scenario.status, status: scenario.status || 200, json: async () => scenario.status ? { detail: scenario.detail || 'Not Found' } : scenario.catalog }
     }
-    if (url.includes('/events')) return { ok: true, json: async () => [] }
+    if (url.includes('/events')) return { ok: true, json: async () => scenario.events || [] }
     if (url.startsWith('/v2/campaigns?')) return { ok: true, json: async () => url.includes('before=') ? { items: scenario.olderCampaigns || [], next_cursor: null } : { items: scenario.campaigns || [], next_cursor: scenario.nextCursor || null } }
     return { ok: true, json: async () => scenario.nextCampaign || scenario.campaign }
   } })
@@ -77,6 +77,15 @@ async function view(scenario) {
   await exhausted.click('Review budget increase')
   assert.match(exhausted.text(), /Approve limits and resume/)
   const drafted = { ...campaign, question: null, status: 'ready', execution_mode: 'draft' }
+  const reportReview = await view({ catalog, campaign: { ...drafted, execution_mode: 'paused', execution_error: 'Report validation failed repeatedly. Review the latest report feedback before resuming.' }, events: [
+    { event_id: 'report-attempt', sequence: 1, timestamp: '2026-12-07T23:00:00Z', action: 'turn-20', kind: 'model_decision', payload: { name: 'finish', arguments: { summary: 'Draft report', evidence: ['ranking'] } } },
+    { event_id: 'report-feedback', sequence: 2, timestamp: '2026-12-07T23:00:01Z', action: 'turn-20', kind: 'report_rejected', payload: { error: 'ranking_required' } },
+  ] })
+  assert.match(reportReview.text(), /Checking the report/)
+  assert.match(reportReview.text(), /Report needs a ranking with the latest measurements/)
+  assert.match(reportReview.text(), /Report validation failed repeatedly/)
+  assert.match(reportReview.text(), /Resume campaign/)
+  assert.doesNotMatch(reportReview.text(), /Prepared the report/)
   const started = await view({ catalog, campaign: drafted, nextCampaign: { ...drafted, execution_mode: 'running' } })
   await started.click('Start campaign')
   assert.equal(started.posts.length, 1); assert.match(started.posts[0].url, /\/start$/)

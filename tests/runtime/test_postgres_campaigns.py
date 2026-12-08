@@ -43,6 +43,38 @@ def service(ledger):
     return CampaignService(ledger, registry, {('dataset-summary', '1.0.0')})
 
 
+def test_report_rejection_pause_persists_with_its_feedback(storage, monkeypatch):
+    from sable_runtime.runner import CampaignRunner
+
+    ledger, alice, _ = storage
+    campaigns = service(ledger)
+    created = campaigns.create(alice, 'Summarize observations')
+    monkeypatch.setattr(campaigns.registry, 'completion_feedback',
+                        lambda *args: {'error': 'report_needs_review', 'instruction': 'Review the recorded result.'})
+    model = ScriptedModel([
+        decision('load_skill', skill_id='dataset-summary'),
+        decision('execute_operation', skill_id='dataset-summary', operation_id='summarize',
+                 inputs={'values': [1, 2, 3], 'unit': 'count'}),
+        *[decision('finish', summary='Mean is 2.', evidence=['turn-2']) for _ in range(3)],
+    ])
+    campaigns.execution(created['id'], alice, 'running')
+    clock = [1000.0]
+    runner = CampaignRunner(campaigns, lambda: model, clock=lambda: clock[0])
+    for _ in range(6):
+        runner.tick()
+        clock[0] += 6
+    state = service(Ledger(ledger.path)).snapshot(created['id'], alice)
+    assert len(model.contexts) == 5 and state['turns'] == 5
+    assert state['execution_mode'] == 'paused' and state['status'] == 'ready'
+    assert not state['busy'] and state['report'] is None
+    assert state['results']['turn-2']['mean'] == 2
+    assert state['metrics']['tool_actions'] == 1
+    events = ledger.events(created['id'], alice)
+    assert [event['kind'] for event in events[-2:]] == ['report_rejected', 'campaign_paused']
+    assert events[-2]['payload']['error'] == 'report_needs_review'
+    assert events[-1]['payload']['reason'] == state['execution_error']
+
+
 def test_campaign_roundtrip_and_owner_isolation(storage):
     ledger, alice, bob = storage
     campaigns = service(ledger)
