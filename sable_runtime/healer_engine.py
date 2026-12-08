@@ -51,7 +51,7 @@ def enumerate_molecules(
     molecule: str,
     max_total_products: int = 8_000,
     n_compositions: int | None = 100,
-    max_evals_per_comp: int | None = 500_000,
+    max_evals_per_comp: int | None = 5_000_000,
     randomize_compositions: bool | None = True,
     random_seed: int | None = 42,
     custom_split_sites: list[tuple] | None = None,
