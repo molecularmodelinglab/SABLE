@@ -15,7 +15,8 @@ ranking score, not affinity or binding free energy. Its range is not specified b
 the SDK. Binding/structure confidence, pTM, ipTM, complex pLDDT and interface pLDDT
 are documented by the installed Platform SDK as 0–1. Do not multiply or reinterpret
 them as self-hosted metrics. Missing molecules are explicit exclusions. Duplicate,
-ambiguous or conflicting identities fail collection. Structures are not downloaded.
+ambiguous or conflicting identities fail collection. Returned structures are
+retained as owned artifacts when available.
 
 The handlers use the SDK streaming interface with automatic retries disabled and
 explicitly bounded pagination. The hosted origin is fixed inside the skill so
@@ -27,7 +28,7 @@ in the existing adapter so submitted candidates are not silently filtered.
 Submit makes one POST. Poll makes at most one status GET and two result-page GETs.
 Cancellation makes one stop POST, then at most those three GETs if completion won
 the race. Provider `stopped` means cancelled; a pending/running stop response is
-not confirmation. There are no retries, redirects, downloads or polling loops.
+not confirmation. There are no retries, redirects or internal polling loops.
 Each request has 20-second I/O timeout, 30-second elapsed response check and 4 MB
 decoded-response limit. A failed page limit or malformed result is an error, never
 a silently truncated success. Local timeout does not cancel remote work.
@@ -49,3 +50,11 @@ UniProt targets through `uniprot` before asking for sequences. Model version is
 not reported by this adapter; disclose that limitation.
 
 Completed screens retain returned structure files as owned campaign artifacts when available. Each measurement includes a `structure` reference or `structure_status`. The conversation can show the corresponding molecule, 3D structure and metrics together. Missing structures do not invalidate scores and are not a reason to repeat a paid screen. Structure collection is bounded; signed download URLs are not included in results.
+
+For OpenFE, screen the selected candidate batch and a reference library with the
+same proteins, reusing existing completed structures. A single reference can be
+recorded as a one-candidate library using `tanimoto-similarity.filter` with an
+explicit reference `{id, smiles}` record. Pass the completed screen action IDs
+to OpenFE `create_from_boltz`, including the reference molecule ID. It uses the
+owned complex artifacts directly; do not ask for separate PDB/SDF uploads first.
+The Platform score is not an RBFE objective; OpenFE supplies the free energies.

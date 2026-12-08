@@ -12,7 +12,8 @@ This package preserves the existing `BoltzTool._affinity_yaml` document as JSON
 Submit makes one POST `/submit_yaml_text`; poll makes one GET `/jobs/{id}`.
 The provider's status route may refresh cached job metadata and download its own
 outputs; the callback never launches work or submits a second job. There is no
-cancellation API. The skill neither downloads structures nor exposes server paths.
+cancellation API. Completed coordinate files are retained as owned artifacts;
+provider server paths are not exposed as model inputs.
 
 Return affinity only when the provider reports `completed`; an early affinity
 field is not completion. Preserve affinity as the model's native prediction,
@@ -41,3 +42,11 @@ the deployment/model configuration fixed during a campaign. Resolve a UniProt
 accession using `uniprot` first; no receptor coordinate file is needed.
 
 Completed predictions retain returned coordinate files as owned campaign artifacts when available. Each measurement includes a `structure` artifact reference or `structure_status` explaining unavailability. The conversation renders structures alongside their metrics; no additional prediction is needed to view them. A missing structure does not invalidate a successful score and should not trigger resubmission. Additional returned pTM, ipTM and complex confidence metrics remain distinct from affinity.
+
+For OpenFE pose preparation, predict the seed/reference and screen only the
+selected candidate batch with identical protein sequences and chain IDs. Reuse
+completed structures where available. Pass the completed action IDs to OpenFE
+`create_from_boltz`; it resolves their owned complex artifacts, and OpenFE prep
+handles component extraction and candidate placement. Do not request separate
+PDB/SDF uploads before attempting this route. Boltz affinity remains a prediction;
+the subsequent OpenFE calculation supplies the free-energy result.

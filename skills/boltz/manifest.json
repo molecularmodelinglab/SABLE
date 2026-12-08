@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "boltz",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Self-hosted Boltz single-molecule or batch affinity predictions from recorded libraries and BayBE recommendations.",
   "operations": [
     {
