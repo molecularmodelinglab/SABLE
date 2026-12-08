@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from .diagnostics import DiagnosticError
 
 
 def run_snapshot(entry, code, payload):
@@ -22,10 +23,19 @@ def run_snapshot(entry, code, payload):
         result = subprocess.run([sys.executable, '-m', 'sable_runtime.worker_process'],
                                 input=json.dumps(envelope, allow_nan=False), capture_output=True,
                                 text=True, timeout=entry.timeout_seconds, env=env)
-    except subprocess.TimeoutExpired:
-        raise RuntimeError('Local worker exceeded its time budget') from None
+    except subprocess.TimeoutExpired as exc:
+        raise DiagnosticError('Local worker exceeded its time budget',
+                              details={'timeout_seconds': entry.timeout_seconds}) from exc
     if result.returncode:
-        raise RuntimeError('Local worker failed')
+        try:
+            details = json.loads(result.stdout).get('diagnostics')
+        except (ValueError, AttributeError):
+            details = None
+        if not isinstance(details, dict):
+            # The shared capture redacts before truncating; slicing here could expose
+            # a partial credential that no longer matches its complete secret value.
+            details = {'exit_code': result.returncode, 'stderr': result.stderr}
+        raise DiagnosticError('Local worker failed', details=details)
     return json.loads(result.stdout)
 
 

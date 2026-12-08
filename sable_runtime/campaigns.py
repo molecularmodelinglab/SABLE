@@ -251,6 +251,7 @@ class CampaignService:
                     raise CampaignConflict('Installed skill differs from campaign pin')
             state['model'] = model.identity
             state['turns'] += 1
+            state.pop('diagnostics', None)
             db.execute('UPDATE agent_campaigns SET busy=1,state=?,lease_until=? WHERE id=?', (json.dumps(state), time.time()+300, campaign_id))
             self.ledger.event(db, campaign_id, f"turn-{state['turns']}", 'model_started', {'model': model.identity})
         try:
@@ -294,10 +295,13 @@ class CampaignService:
         except CampaignConflict:
             # An expired operation must never overwrite a recovered campaign.
             return self.get(campaign_id, owner)
-        except Exception:
+        except Exception as exc:
             # If execution was interrupted after claiming an action, never reissue blindly.
-            state.update(status='failed', error='agent_step_failed')
-            self._save(state, owner, 'agent_step_failed', {'error': 'agent_step_failed'})
+            from .diagnostics import capture_error
+            diagnostics = capture_error(exc, phase='agent_step', secrets=(getattr(model, 'api_key', None),),
+                                        context={'campaign_id': campaign_id})
+            state.update(status='failed', error='agent_step_failed', diagnostics=diagnostics)
+            self._save(state, owner, 'agent_step_failed', {'error': 'agent_step_failed', 'diagnostics': diagnostics})
         return self.get(campaign_id, owner)
 
     def _act(self, state, owner, decision):
@@ -342,14 +346,19 @@ class CampaignService:
                             credentials=self.credentials, jobs=self.jobs, artifacts=self.artifacts)
         try:
             result = executor.execute(action, owner=owner)
-        except ExecutionError:
-            return {'error': 'invalid_input_or_operation_failed', 'action_id': action.action_id}
+        except ExecutionError as exc:
+            from .diagnostics import capture_error
+            diagnostics = getattr(exc, 'diagnostics', None) or capture_error(exc, phase='operation_validation')
+            return {'error': 'invalid_input_or_operation_failed', 'action_id': action.action_id, 'diagnostics': diagnostics}
         except BudgetExceeded:
             state.update(status='budget_exhausted', budget_reason='tool_actions_or_operation_units')
             return {'error': 'action_budget_exhausted'}
-        except LedgerError:
-            state.update(status='failed', error='action_requires_review')
-            return {'error': 'action_requires_review'}
+        except LedgerError as exc:
+            from .diagnostics import capture_error
+            diagnostics = capture_error(exc, phase='action_ledger',
+                context={'campaign_id':state['id'], 'action_id':action.action_id})
+            state.update(status='failed', error='action_requires_review', diagnostics=diagnostics)
+            return {'error': 'action_requires_review', 'diagnostics':diagnostics}
         # An all-invalid structure batch is retained as tool output, not scientific evidence.
         if 'observations' not in result or result['observations']:
             state['results'][action.action_id] = result

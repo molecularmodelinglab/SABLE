@@ -125,9 +125,13 @@ class Executor:
                 validate_presentation(result['presentation'])
             if secret and contains_secret(result, secret.get_secret_value()):
                 raise ValueError('Credential appeared in output')
-        except Exception:
-            # Do not expose exception text: provider messages may contain secrets.
-            self.ledger.finish(action, owner, 'failed', {'error': 'operation_failed'})
-            raise ExecutionError('Operation failed or returned an invalid result') from None
+        except Exception as exc:
+            from .diagnostics import capture_error
+            diagnostics = capture_error(exc, phase='operation', secrets=(secret,),
+                context={'campaign_id': action.campaign_id, 'action_id': action.action_id, 'skill_id': action.skill_id})
+            self.ledger.finish(action, owner, 'failed', {'error': 'operation_failed', 'diagnostics': diagnostics})
+            failure = ExecutionError('Operation failed or returned an invalid result')
+            failure.diagnostics = diagnostics
+            raise failure from None
         self.ledger.finish(action, owner, 'succeeded', result)
         return result

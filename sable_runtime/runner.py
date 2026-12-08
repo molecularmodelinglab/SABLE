@@ -69,9 +69,12 @@ class CampaignRunner:
         except (CampaignConflict, JobConflict) as exc:
             if 'in progress' in str(exc) or 'current state' in str(exc) or 'superseded' in str(exc):
                 return False
-            self._pause(campaign_id, owner, str(exc))
-        except Exception:
-            self._pause(campaign_id, owner, 'Campaign could not continue. Review its activity and configuration before resuming.')
+            from .diagnostics import capture_error
+            self._pause(campaign_id, owner, str(exc), capture_error(exc, phase='scheduler', context={'campaign_id': campaign_id}))
+        except Exception as exc:
+            from .diagnostics import capture_error
+            diagnostics = capture_error(exc, phase='scheduler', context={'campaign_id': campaign_id})
+            self._pause(campaign_id, owner, 'Campaign could not continue. Review its activity and configuration before resuming.', diagnostics)
         finally:
             if step and advanced:
                 with ledger.connect() as db:
@@ -82,10 +85,16 @@ class CampaignRunner:
                         ledger.event(db, campaign_id, 'campaign', 'campaign_paused', {'source':'single_step'})
         return True
 
-    def _pause(self, campaign_id, owner, message):
+    def _pause(self, campaign_id, owner, message, diagnostics=None):
         with self.service.ledger.connect() as db:
             db.begin_write()
             self.service.ledger.owned(db, campaign_id, owner)
             changed = db.execute("UPDATE agent_campaigns SET execution_mode='paused',execution_error=? WHERE id=? AND busy=0 AND execution_mode IN ('running','step')", (message, campaign_id))
             if changed.rowcount:
-                self.service.ledger.event(db, campaign_id, 'campaign', 'campaign_paused', {'reason': message, 'source': 'scheduler'})
+                if diagnostics:
+                    import json
+                    state = json.loads(db.execute('SELECT state FROM agent_campaigns WHERE id=?', (campaign_id,)).fetchone()['state'])
+                    state['diagnostics'] = diagnostics
+                    db.execute('UPDATE agent_campaigns SET state=? WHERE id=?', (json.dumps(state), campaign_id))
+                self.service.ledger.event(db, campaign_id, 'campaign', 'campaign_paused',
+                                          {'reason': message, 'source': 'scheduler', **({'diagnostics': diagnostics} if diagnostics else {})})

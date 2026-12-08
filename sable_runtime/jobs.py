@@ -6,6 +6,7 @@ import time
 from uuid import uuid4
 from hashlib import sha256
 from jsonschema import Draft202012Validator
+from .diagnostics import DiagnosticError, capture_error
 
 
 class JobConflict(RuntimeError):
@@ -247,7 +248,9 @@ class JobManager:
             if row['status'] == 'timed_out' and not row['remote_id']:
                 return self.public(row)
             if row['status'] == 'submitting':
-                self._update(db, row, 'unknown', error='submission_outcome_unknown')
+                self._update(db, row, 'unknown', error='submission_outcome_unknown', diagnostics={
+                    'phase': 'submit', 'reason': 'submission_lease_expired',
+                    'message': 'The submission worker did not record an outcome before its lease expired.'})
                 return {**self.public(row), 'status': 'unknown'}
             if row['status'] == 'cancelling':
                 row['status'] = 'running'
@@ -305,13 +308,15 @@ class JobManager:
             elif result is not None:
                 raise ValueError('Nonterminal results must not become scientific evidence')
             error = 'remote_job_failed' if status == 'failed' else None
-        except Exception:
-            status = 'unknown' if phase == 'submit' else row['status']
+        except Exception as exc:
+            rejected = phase == 'submit' and isinstance(exc, DiagnosticError) and exc.submission_rejected
+            status = ('failed' if rejected else 'unknown') if phase == 'submit' else row['status']
             if status == 'cancelling':
                 status = 'running'
-            error = 'submission_outcome_unknown' if phase == 'submit' else 'remote_request_failed'
+            error = ('submission_rejected' if rejected else 'submission_outcome_unknown') if phase == 'submit' else 'remote_request_failed'
             remote_id, result = row['remote_id'], None
-            diagnostics = None
+            diagnostics = capture_error(exc, phase=phase, secrets=(context.secret,),
+                context={'job_id': row['id'], 'campaign_id': campaign, 'skill_id': row['skill_id']})
         if row['status'] == 'timed_out' and status == 'running':
             status = 'timed_out'
         elif status == 'running' and (cancel or was_cancelling):
@@ -387,13 +392,16 @@ class JobManager:
         try:
             result = self.drive(row['campaign'],row['id'],row['owner'])
             status = result['status']
-        except JobConflict:
+        except JobConflict as exc:
             with self.ledger.connect() as db:
                 db.begin_write()
                 current = self._read(db,row['campaign'],row['id'],row['owner'])
                 if current['lease_until'] <= self.clock():
-                    db.execute('UPDATE remote_jobs SET next_poll=?,error=? WHERE id=?',
-                               (self.clock()+60,'configuration_or_access_unavailable',row['id']))
-                    self.ledger.event(db,row['campaign'],current['action'],'job_deferred',{'job_id':row['id'],'reason':'configuration_or_access_unavailable'})
+                    diagnostics = capture_error(exc, phase='job_configuration',
+                        context={'job_id':row['id'], 'campaign_id':row['campaign']})
+                    db.execute('UPDATE remote_jobs SET next_poll=?,error=?,diagnostics=? WHERE id=?',
+                               (self.clock()+60,'configuration_or_access_unavailable',json.dumps(diagnostics),row['id']))
+                    self.ledger.event(db,row['campaign'],current['action'],'job_deferred',
+                        {'job_id':row['id'],'reason':'configuration_or_access_unavailable','diagnostics':diagnostics})
             status = 'configuration_or_concurrency_conflict'
         return {'job_id':row['id'],'campaign':row['campaign'],'owner':str(row['owner']),'status':status}
