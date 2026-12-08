@@ -6,8 +6,14 @@ def check(results, evidence):
     optimized = {r['library_action_id'] for r in results.values()
                  if r.get('kind') == 'recommendation'}
     for library_id in optimized:
+        targets = {target['name'] for r in results.values()
+                   if r.get('kind') == 'recommendation' and r.get('library_action_id') == library_id
+                   for target in r.get('specification', {}).get('targets', [])}
         measured = {key for key, r in results.items()
-                    if any(batch.get('library_action_id') == library_id and batch.get('observations')
+                    if not (r.get('kind') == 'free_energy' and r.get('quality_warnings'))
+                    and any(batch.get('library_action_id') == library_id
+                           and any(not targets or any(value['property'] in targets for value in row['values'])
+                                   for row in batch.get('observations', []))
                            for batch in prediction_observations(r))}
         if measured and not any(
             r.get('kind') == 'optimization_report' and r.get('library_action_id') == library_id

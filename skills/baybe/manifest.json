@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "baybe",
-  "version": "1.2.1",
-  "description": "Recommend batches and rank recorded observations using Bayesian optimization with explicit objectives and budgets.",
+  "version": "1.3.0",
+  "description": "Recommend adaptive molecular batches and rank recorded descriptors, target-specific Boltz predictions, or OpenFE reference-relative RBFE measurements.",
   "operations": [
     {
       "id": "recommend",
@@ -43,7 +43,8 @@
                     "rotatable_bonds",
                     "qed",
                     "binding_affinity",
-                    "boltz_optimization_score"
+                    "boltz_optimization_score",
+                    "openfe_relative_binding_free_energy"
                   ]
                 },
                 "mode": {
@@ -224,7 +225,8 @@
                     "rotatable_bonds",
                     "qed",
                     "binding_affinity",
-                    "boltz_optimization_score"
+                    "boltz_optimization_score",
+                    "openfe_relative_binding_free_energy"
                   ]
                 },
                 "mode": {
@@ -302,7 +304,8 @@
                     "rotatable_bonds",
                     "qed",
                     "binding_affinity",
-                    "boltz_optimization_score"
+                    "boltz_optimization_score",
+                    "openfe_relative_binding_free_energy"
                   ]
                 },
                 "mode": {
