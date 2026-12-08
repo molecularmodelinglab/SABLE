@@ -9,9 +9,9 @@ from typing import Any
 def create_enumerator(
     *,
     healer_mode: str = "MoleculeHEALER",
-    bb_source: str = "US_stock",
+    bb_source: str = "combined_stock",
     reaction_tags: list[str] | None = None,
-    sim_threshold: float = 0.3,
+    sim_threshold: float = 0.5,
     max_bbs_per_frag: int = 10,
 ) -> Any:
     import healer.utils.rdkit_monkey_patch as rdkit_monkey_patch
@@ -49,9 +49,9 @@ def enumerate_molecules(
     healer_mode: str,
     bb_source: str,
     molecule: str,
-    max_total_products: int = 8_000,
+    max_total_products: int = 10_000,
     n_compositions: int | None = 100,
-    max_evals_per_comp: int | None = 5_000_000,
+    max_evals_per_comp: int | None = 10_000_000,
     randomize_compositions: bool | None = True,
     random_seed: int | None = 42,
     custom_split_sites: list[tuple] | None = None,

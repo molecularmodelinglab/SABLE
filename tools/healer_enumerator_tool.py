@@ -39,9 +39,9 @@ class HealerEnumeratorTool(BaseTool):
     endpoint: str = ""
     bb_source: str = "US_stock"
     reaction_tags: List[str] = Field(default_factory=lambda: ["all"])
-    sim_threshold: float = 0.3
+    sim_threshold: float = 0.5
     max_bbs_per_frag: int = 10
-    max_total_products: int = 8_000
+    max_total_products: int = 10_000
     poll_interval_seconds: float = 2.0
     job_timeout_seconds: float = 900.0
     http_timeout_seconds: float = 30.0
@@ -68,9 +68,9 @@ class HealerEnumeratorTool(BaseTool):
         endpoint: Optional[str] = None,
         bb_source: Optional[str] = None,
         reaction_tags: Optional[List[str]] = None,
-        sim_threshold: float = 0.3,
+        sim_threshold: float = 0.5,
         max_bbs_per_frag: int = 10,
-        max_total_products: int = 8_000,
+        max_total_products: int = 10_000,
         poll_interval_seconds: Optional[float] = None,
         job_timeout_seconds: Optional[float] = None,
         http_timeout_seconds: Optional[float] = None,
@@ -137,7 +137,7 @@ class HealerEnumeratorTool(BaseTool):
         self,
         molecule: str,
         n_compositions: Optional[int] = 100,
-        max_evals_per_comp: Optional[int] = 5_000_000,
+        max_evals_per_comp: Optional[int] = 10_000_000,
         randomize_compositions: Optional[bool] = True,
         random_seed: Optional[int] = 42,
         custom_split_sites: Optional[List[Tuple]] = None,
