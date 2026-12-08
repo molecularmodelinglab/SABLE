@@ -18,7 +18,11 @@ def campaign_loop(stop, lane='all'):
                 service = configured_service()
                 if lane == 'jobs':
                     for outcome in service.jobs.drive_due(limit=1, requested_only=True):
-                        service.get(outcome['campaign'], outcome['owner'])
+                        try:
+                            service.get(outcome['campaign'], outcome['owner'])
+                        except PermissionError:
+                            # Deletion may race with a completed provider request.
+                            continue
                 CampaignRunner(service, configured_model).tick(lane)
             except Exception:
                 logger.exception('Campaign worker could not check queued work')

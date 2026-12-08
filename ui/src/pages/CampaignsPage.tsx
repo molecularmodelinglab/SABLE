@@ -294,11 +294,12 @@ export function CampaignsPage() {
 
 
   return <section className="campaign-page science-workspace">
-    <dialog ref={deleteDialog} className="campaign-delete-dialog" aria-labelledby="campaign-delete-title" aria-describedby="campaign-delete-description" onCancel={event => { event.preventDefault(); if (!controlsBusy) setDeleteTarget(null) }}>
+    <dialog ref={deleteDialog} className="campaign-delete-dialog" aria-labelledby="campaign-delete-title" aria-describedby="campaign-delete-description campaign-delete-calculations" onCancel={event => { event.preventDefault(); if (!controlsBusy) setDeleteTarget(null) }}>
       {deleteTarget && <>
         <h2 id="campaign-delete-title">Delete campaign?</h2>
         <p className="campaign-delete-name">{title(deleteTarget)}</p>
         <p id="campaign-delete-description">This permanently removes the conversation, results, files, and activity. This cannot be undone.</p>
+        <p id="campaign-delete-calculations">Calculations already sent to external services may keep running after deletion. SABLE will stop tracking their results. Cancel them with the provider if needed.</p>
         {deleteError && <p role="alert" className="campaign-delete-error">{deleteError}</p>}
         <div className="campaign-delete-actions"><button autoFocus disabled={controlsBusy} onClick={() => setDeleteTarget(null)}>Cancel</button><button className="campaign-delete-confirm" disabled={controlsBusy} onClick={() => void deleteCampaign(deleteTarget)}>{working ? 'Deleting…' : 'Delete campaign'}</button></div>
       </>}
