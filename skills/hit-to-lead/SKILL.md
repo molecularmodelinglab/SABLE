@@ -11,6 +11,12 @@ A typical campaign is:
 
 1. Evaluate the starting molecule separately if improvement will be reported.
 2. Enumerate a constrained library once with HEALER. Keep the original constraints and library reference throughout optimization.
+   For RBFE, load `tanimoto-similarity` and filter that library against the actual
+   reference ligand with `minimum_similarity: 0.60` (or the user's stricter cutoff)
+   before choosing a batch. Use the resulting filter action as the library reference
+   for all subsequent selection and scoring. Preserve candidate IDs when preparing
+   OpenFE artifacts. If none pass, report the exclusions and revise enumeration
+   constraints with the user; do not relax the RBFE minimum to fill a batch.
 3. Ask BayBE for a small initial batch with no measurements; evaluate that recommendation using the selected scoring skill's `source_action_id` input (RDKit for descriptors, Boltz for binding predictions).
 4. Repeat recommendation and evaluation using cumulative measurement action references. Let validated observations inform the next batch. Preserve the user's requested round count within installed operation limits and the campaign's remaining tool budget.
 5. Call the BayBE `rank` operation with all measurement action references, then cite its resulting action in `finish.evidence`. Report best values or the Pareto front, failures, exclusions, actual evaluations, constraints, and the difference between computational descriptors and experimental evidence. A prose ranking alone does not produce the structured report needed by the UI.
