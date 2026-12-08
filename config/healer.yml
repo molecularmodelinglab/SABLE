@@ -31,7 +31,7 @@ limits:
 
 # SABLE's local result filter and logging; these are not API request fields.
 local:
-  min_similarity: 0.25
+  min_similarity: 0.4
   verbose: 2
 
 # Both skills use defaults above. The API sends only fields supported by its
