@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "tanimoto-similarity",
   "version": "1.0.1",
-  "description": "Calculate Morgan/Tanimoto similarity to an explicit reference and filter enumerated libraries before RBFE, using a default inclusive 0.60 cutoff.",
+  "description": "Calculate Morgan/Tanimoto similarity to an explicit reference and filter enumerated libraries before RBFE, using a default inclusive 0.65 cutoff.",
   "operations": [
     {
       "id": "filter",
@@ -54,8 +54,8 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1,
-            "default": 0.6,
-            "description": "Inclusive cutoff on unrounded scores. RBFE requires at least 0.60."
+            "default": 0.65,
+            "description": "Inclusive cutoff on unrounded scores. RBFE requires at least 0.65."
           }
         },
         "required": [

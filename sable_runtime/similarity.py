@@ -7,7 +7,7 @@ from rdkit.Chem import rdFingerprintGenerator
 from .science import canonical
 
 
-RBFE_MIN_SIMILARITY = 0.60
+RBFE_MIN_SIMILARITY = 0.65
 MAX_CANDIDATES = 100000
 FINGERPRINT = {
     'type': 'Morgan',

@@ -69,11 +69,11 @@ explicit reference from the same selected set for network protocols.
 
 For **RBFE**, load `tanimoto-similarity` and filter the enumerated library against
 the explicit reference ligand before candidate selection or coordinate preparation.
-Retain only candidates with Morgan/Tanimoto similarity **>= 0.60** (radius 2,
+Retain only candidates with Morgan/Tanimoto similarity **>= 0.65** (radius 2,
 2048 bits, chirality and bond types enabled). Use the filter action's candidate
 IDs and the same reference throughout. Both creation operations recheck every
 candidate-reference pair and reject the entire request before queueing if any
-candidate is invalid or below 0.60. It does not silently remove ligands. This
+candidate is invalid or below 0.65. It does not silently remove ligands. This
 screening threshold does not guarantee a valid atom mapping or replace pose and
 quality checks. ABFE and SepTop do not apply this RBFE cutoff.
 

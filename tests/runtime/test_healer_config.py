@@ -115,7 +115,7 @@ def test_local_settings_reach_engine_and_provenance_even_if_file_changes(config,
     change(config, 'defaults', 'max_evals_per_comp', 123456)
     change(config, 'defaults', 'max_products_per_comp', 11)
     change(config, 'defaults', 'shuffle_bb_order', True)
-    change(config, 'defaults', 'sim_threshold', 0.6)
+    change(config, 'defaults', 'sim_threshold', 0.65)
     change(config, 'defaults', 'randomize_compositions', False)
     change(config, 'defaults', 'retro_tree_depth', 3)
     change(config, 'defaults', 'min_frag_size', 2)
@@ -123,7 +123,7 @@ def test_local_settings_reach_engine_and_provenance_even_if_file_changes(config,
     change(config, 'defaults', 'site_rules', {'MW': [100, 400]})
     backend = Mock()
     backend.get_results.side_effect = lambda **kw: pd.DataFrame([
-        {'Product': 'CCN', 'Similarity_to_query': 0.6},
+        {'Product': 'CCN', 'Similarity_to_query': 0.65},
         {'Product': 'CCCO', 'Similarity_to_query': 0.8},
     ])
     constructor = Mock(return_value=backend)
@@ -138,7 +138,7 @@ def test_local_settings_reach_engine_and_provenance_even_if_file_changes(config,
     assert [c['smiles'] for c in result['candidates']] == ['CCCO']
     assert result['provenance']['stock'] == 'custom-stock'
     assert result['provenance']['max_evals_per_comp'] == 123456
-    assert constructor.call_args.kwargs['sim_threshold'] == 0.6
+    assert constructor.call_args.kwargs['sim_threshold'] == 0.65
     assert constructor.call_args.kwargs['shuffle_bb_order'] is True
     assert constructor.call_args.kwargs['site_rules'] == {'MW': [100, 400]}
     backend.enumerate.assert_called_once_with(optimizer=None, max_total_products=8000, max_evals_per_comp=123456, max_products_per_comp=11)

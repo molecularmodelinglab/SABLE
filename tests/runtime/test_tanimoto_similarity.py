@@ -23,7 +23,7 @@ PACKAGE = ROOT / 'tanimoto-similarity'
 MANIFEST = json.loads((PACKAGE / 'manifest.json').read_text())
 OPERATION = MANIFEST['operations'][0]
 REFERENCE = 'CCCC(C)C'
-BOUNDARY = 'CCCCC(C)C'  # Morgan bit intersection/union = 9/15 = 0.60.
+BOUNDARY = 'CCCCC(C)C'  # Morgan bit intersection/union = 9/15 = 0.6.
 
 
 def load(name, file='operations'):

@@ -36,7 +36,7 @@ values train the next BayBE round. Boltz supplies structures for this workflow.
 Its prediction scores do not satisfy the RBFE objective.
 
 Enumerate once and apply `tanimoto-similarity.filter` against the reference with
-a cutoff of at least 0.60 before requesting any recommendation. For each batch:
+a cutoff of at least 0.65 before requesting any recommendation. For each batch:
 
 1. Call `recommend` on the filtered library. For two rounds of three, set
    `batch_size: 3`, `max_rounds: 2`, `strategy: single`, and the RBFE target above.
