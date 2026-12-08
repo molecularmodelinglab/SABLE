@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "healer-api",
-  "version": "1.1.0",
+  "version": "1.3.1",
   "description": "Enumerate reaction-based analogues through the HEALER API with durable jobs and explicit chemical constraints.",
   "operations": [
     {
@@ -18,12 +18,6 @@
             "minLength": 1,
             "maxLength": 2048
           },
-          "max_candidates": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100000,
-            "description": "Compatibility alias for the raw product cap, not a guaranteed number of usable candidates. Prefer max_total_products."
-          },
           "mode": {
             "enum": [
               "MoleculeHEALER",
@@ -35,12 +29,13 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
-            "description": "Compositions explored, not molecule count or evaluation batch size. Omit for HEALER_N_COMPOSITIONS (normally 100)."
+            "description": "MoleculeHEALER compositions explored, not molecule count or evaluation batch size. Omit to use config/healer.yml."
           },
           "seed": {
             "type": "integer",
-            "minimum": 0,
-            "maximum": 2147483647
+            "minimum": -1,
+            "maximum": 2147483647,
+            "description": "Molecule composition seed; -1 requests no fixed seed. Sent to the API as random_seed. Omit to use config/healer.yml."
           },
           "scaffold_smarts": {
             "type": "string",
@@ -103,24 +98,104 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 100000,
-            "description": "Raw enumeration product cap, independent of BayBE evaluation batch size. Omit to use HEALER_MAX_TOTAL_PRODUCTS (normally 8000); deployment ceiling applies."
+            "description": "Raw enumeration product cap, independent of BayBE evaluation batch size. Omit to use config/healer.yml; the deployment ceiling applies."
           },
           "max_bbs_per_frag": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": -1,
             "maximum": 100,
-            "description": "Building blocks per fragment. Omit for HEALER_MAX_BBS_PER_FRAG (normally 10)."
+            "description": "Building blocks per fragment (molecule/fragment mode); 0 or -1 uses sim_threshold instead. Omit to use config/healer.yml."
+          },
+          "max_evals_per_comp": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum reaction attempts per composition. Omit to use config/healer.yml."
+          },
+          "max_products_per_comp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Product cap per composition; null removes this per-composition cap while retaining max_total_products. Omit to use config/healer.yml."
+          },
+          "shuffle_bb_order": {
+            "type": "boolean",
+            "description": "Shuffle building-block order. Omit to use config/healer.yml."
+          },
+          "sim_threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Building-block similarity threshold for molecule/fragment mode. Used for selection when max_bbs_per_frag is nonpositive. Omit to use config/healer.yml."
+          },
+          "randomize_compositions": {
+            "type": "boolean",
+            "description": "Randomize molecule decompositions. MoleculeHEALER only; omit to use config/healer.yml."
+          },
+          "retro_tree_depth": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Retrosynthesis tree depth. MoleculeHEALER only; omit to use config/healer.yml."
+          },
+          "min_frag_size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Minimum fragment size for molecule decomposition. Omit to use config/healer.yml."
+          },
+          "site_rules": {
+            "type": "object",
+            "propertyNames": {
+              "enum": [
+                "MW",
+                "HBD",
+                "HBA",
+                "TPSA",
+                "RotB",
+                "Rings",
+                "ArRings",
+                "Chiral"
+              ]
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "SiteHEALER building-block property ranges [min, max], sent as API rules. Replaces the configured rules; omit to use config/healer.yml."
+          },
+          "site_struct_rules": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "maxItems": 64,
+            "description": "SiteHEALER structural SMARTS rules, sent as API struct_rules. Omit to use config/healer.yml."
+          },
+          "custom_sites": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "MoleculeHEALER cut bonds as pairs of zero-based atom indices in starting_smiles. Omit for automatic decomposition."
           }
         },
         "required": [
           "starting_smiles"
-        ],
-        "not": {
-          "required": [
-            "max_candidates",
-            "max_total_products"
-          ]
-        }
+        ]
       },
       "output_schema": {
         "type": "object",
