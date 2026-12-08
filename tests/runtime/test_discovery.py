@@ -30,7 +30,7 @@ def setup(tmp_path):
     reg = registry()
     ledger = Ledger(tmp_path / 'science.sqlite')
     ledger.create_campaign('science', 'alice', Budget(max_actions=24, max_units=32))
-    versions = {'healer': '1.4.0', 'baybe': '1.2.1', 'rdkit-descriptors': '1.3.0'}
+    versions = {'healer': '1.4.0', 'baybe': '1.3.0', 'rdkit-descriptors': '1.3.0'}
     grants = {(name, version, op.id) for name, version in versions.items()
               for op in reg.get(name, version).manifest.operations}
     executor = Executor(reg, ledger, grants={'alice': grants})
@@ -74,9 +74,9 @@ def test_hard_constraints_deduplication_and_seed_exclusion():
 
 def test_workflow_skill_is_instruction_only():
     reg = registry()
-    description = reg.describe('hit-to-lead','1.6.0',{('hit-to-lead','1.6.0')})
+    description = reg.describe('hit-to-lead','1.7.0',{('hit-to-lead','1.7.0')})
     assert not description['manifest']['operations']
-    assert reg.get('hit-to-lead', '1.6.0').code == b''
+    assert reg.get('hit-to-lead', '1.7.0').code == b''
 
 
 @pytest.mark.parametrize('strategy', ['single','pareto','desirability'])

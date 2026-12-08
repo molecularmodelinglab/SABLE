@@ -261,7 +261,7 @@ def test_owned_action_and_artifact_references_queue_once_and_replay(tmp_path):
     jobs = JobManager(ledger, registry, services=services)
     skill = registry.get('openfe', MANIFEST['version'])
     executor = Executor(registry, ledger, grants={'alice': {('openfe', MANIFEST['version'], 'create_from_boltz')}},
-                        artifacts=artifacts, jobs=jobs)
+                        artifacts=artifacts, jobs=jobs, services=services)
     action = Action(campaign_id='campaign', action_id='created', skill_id='openfe', skill_version=MANIFEST['version'],
                     skill_digest=skill.digest, operation_id='create_from_boltz',
                     inputs={'protocol': 'rbfe', 'source_action_ids': ['screen'], 'reference': 'seed'})

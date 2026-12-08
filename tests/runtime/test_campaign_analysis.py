@@ -12,7 +12,7 @@ from sable_runtime.campaigns import compact
 def skill():
     registry = SkillRegistry()
     registry.install(Path(__file__).resolve().parents[2] / 'skills/campaign-analysis')
-    package = registry.get('campaign-analysis', '1.1.0')
+    package = registry.get('campaign-analysis', '1.2.0')
     return registry, package
 
 

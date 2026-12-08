@@ -59,7 +59,7 @@ def scenarios():
 def skill():
     registry = SkillRegistry()
     registry.install(SKILL)
-    return registry.get('baybe', '1.2.1')
+    return registry.get('baybe', '1.3.0')
 
 
 @pytest.mark.parametrize('name', EXPECTED)
@@ -147,9 +147,9 @@ def test_skill_upgrade_keeps_pinned_legacy_worker_executable(tmp_path):
     old = store.install(legacy, activate=True)
     store.install(SKILL, activate=True)
     registry, allowed, selected = store.load()
-    assert {('baybe', '1.2.0'), ('baybe', '1.2.1')} <= allowed
-    assert selected == {('baybe', '1.2.1')}
+    assert {('baybe', '1.2.0'), ('baybe', '1.3.0')} <= allowed
+    assert selected == {('baybe', '1.3.0')}
     assert registry.get('baybe', '1.2.0').digest == old['digest']
-    for version in ('1.2.0', '1.2.1'):
+    for version in ('1.2.0', '1.3.0'):
         output = run_worker(registry.get('baybe', version), 'compute', scenarios()['single_initial'])
         assert output['recommended_ids'] == EXPECTED['single_initial']

@@ -168,19 +168,19 @@ def test_schema_rejects_ambiguous_inputs_and_percent_instead_of_fraction(inputs)
 
 
 def test_skill_executes_in_worker_and_filtered_library_feeds_scoring_and_selection(tmp_path):
-    assert validate_package(PACKAGE).manifest.version == '1.0.0'
+    assert validate_package(PACKAGE).manifest.version == '1.0.1'
     registry = SkillRegistry()
     for name in ('tanimoto-similarity', 'rdkit-descriptors', 'baybe'):
         registry.install(ROOT / name)
-    assert ('tanimoto-similarity', '1.0.0') in registry.available()
+    assert ('tanimoto-similarity', '1.0.1') in registry.available()
     ledger = Ledger(tmp_path / 'similarity.sqlite')
     ledger.create_campaign('campaign', 'alice', Budget(max_actions=5, max_units=5))
     seed = SimpleNamespace(campaign_id='campaign', action_id='enumeration')
     original = library([candidate('low', 'c1ccccc1'), candidate('keep', BOUNDARY)])
     ledger.claim(seed, 'alice', 'fixture', 1, {})
     ledger.finish(seed, 'alice', 'succeeded', original)
-    grants = {('tanimoto-similarity', '1.0.0', 'filter'), ('rdkit-descriptors', '1.3.0', 'calculate'),
-              ('baybe', '1.2.1', 'rank')}
+    grants = {('tanimoto-similarity', '1.0.1', 'filter'), ('rdkit-descriptors', '1.3.0', 'calculate'),
+              ('baybe', '1.3.0', 'rank')}
     executor = Executor(registry, ledger, grants={'alice': grants})
 
     def execute(name, version, operation, action_id, inputs):
@@ -188,7 +188,7 @@ def test_skill_executes_in_worker_and_filtered_library_feeds_scoring_and_selecti
         return executor.execute(Action(campaign_id='campaign', action_id=action_id, skill_id=name,
             skill_version=version, skill_digest=skill.digest, operation_id=operation, inputs=inputs), owner='alice')
 
-    filtered = execute('tanimoto-similarity', '1.0.0', 'filter', 'filtered',
+    filtered = execute('tanimoto-similarity', '1.0.1', 'filter', 'filtered',
                        {'reference_smiles': REFERENCE, 'source_action_id': 'enumeration'})
     descriptors = execute('rdkit-descriptors', '1.3.0', 'calculate', 'scored',
                           {'source_action_id': 'filtered', 'properties': ['qed']})
@@ -205,7 +205,7 @@ def test_skill_executes_in_worker_and_filtered_library_feeds_scoring_and_selecti
         SimpleNamespace(results={'enumeration': original, 'filtered': filtered}, run_worker=optimizer))
     assert received[0]['search_space'] == {'keep': BOUNDARY}
     assert batch['candidates'] == filtered['candidates']
-    report = execute('baybe', '1.2.1', 'rank', 'ranked', {
+    report = execute('baybe', '1.3.0', 'rank', 'ranked', {
         'library_action_id': 'filtered', 'measurement_action_ids': ['scored'],
         'targets': [{'name': 'qed', 'mode': 'MAX'}], 'strategy': 'single'})
     assert report['library_action_id'] == 'filtered'
