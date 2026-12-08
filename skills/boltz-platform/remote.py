@@ -7,6 +7,7 @@ import time
 import httpx
 from boltz_api import Boltz
 from sable_runtime.structures import retain_structure
+from sable_runtime.diagnostics import failed_job, http_error
 
 
 METRICS = ('binding_confidence', 'optimization_score', 'structure_confidence',
@@ -18,10 +19,12 @@ def _call(context, operation, *args, **kwargs):
         raise ValueError('Boltz Platform requires a saved credential')
     deadline = time.monotonic() + 30
     def check_status(response):
-        # Reject error/redirect bodies before the SDK reads them to construct an exception.
+        # Bound error bodies before the SDK reads them; the runtime redacts them.
         if not 200 <= response.status_code < 300:
-            response.close()
-            raise RuntimeError('Remote status error')
+            try:
+                raise http_error('Boltz Platform request failed', response, response.iter_bytes, deadline=deadline)
+            finally:
+                response.close()
     try:
         with httpx.Client(timeout=httpx.Timeout(20, connect=5), follow_redirects=False,
                           transport=httpx.HTTPTransport(retries=0), trust_env=False,
@@ -37,7 +40,7 @@ def _call(context, operation, *args, **kwargs):
                     for chunk in response.iter_bytes():
                         content.extend(chunk)
                         if len(content) > 4_000_000 or time.monotonic() > deadline:
-                            raise ValueError()
+                            raise ValueError('Boltz Platform response exceeded size or time bounds')
                     return json.loads(content)
     except Exception:
         raise RuntimeError('Remote request failed; inspect job before resubmitting') from None
@@ -79,7 +82,10 @@ def _status(value):
 
 def poll(remote_id, payload, context):
     remote_id = _id(remote_id)
-    status = _status(_call(context, 'retrieve', remote_id).get('status'))
+    response = _call(context, 'retrieve', remote_id)
+    status = _status(response.get('status'))
+    if status == 'failed':
+        return failed_job('Boltz Platform screen failed', context, provider_error=response)
     if status != 'succeeded':
         return {'status': status}
     by_id = {row['id']: row for row in payload['molecules']}
@@ -140,7 +146,8 @@ def poll(remote_id, payload, context):
     exclusions = [{'id': row['id'], 'reason': 'No usable Platform result'}
                   for row in payload['molecules'] if row['id'] not in accepted]
     if not measurements:
-        return {'status': 'failed'}
+        return failed_job('Boltz Platform returned no usable measurements', context,
+                          details={'exclusions':exclusions})
     return {'status': 'partial' if exclusions else 'succeeded', 'result': {
         'kind': 'boltz_screen', 'provider': 'platform',
         'protein_scope_id': payload['protein_scope_id'],
@@ -151,6 +158,8 @@ def poll(remote_id, payload, context):
 def cancel(remote_id, payload, context):
     response = _call(context, 'stop', _id(remote_id))
     status = _status(response.get('status'))
+    if status == 'failed':
+        return failed_job('Boltz Platform screen failed', context, provider_error=response, phase='cancel')
     # A cancellation can race completion; collect through the normal validated path.
     return poll(remote_id, payload, context) if status == 'succeeded' else {'status': status}
 

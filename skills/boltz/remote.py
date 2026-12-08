@@ -6,6 +6,7 @@ import time
 
 import httpx
 from sable_runtime.structures import retain_structure
+from sable_runtime.diagnostics import failed_job, http_error
 
 
 
@@ -21,12 +22,12 @@ def _request(context, method, path, **kwargs):
             with client.stream(method, context.service.endpoint.rstrip('/') + path,
                                headers=headers, **kwargs) as response:
                 if not 200 <= response.status_code < 300:
-                    raise ValueError()
+                    raise http_error('Boltz request failed', response, response.iter_bytes, deadline=deadline)
                 content = bytearray()
                 for chunk in response.iter_bytes():
                     content.extend(chunk)
                     if len(content) > 4_000_000 or time.monotonic() > deadline:
-                        raise ValueError()
+                        raise ValueError('Boltz response exceeded size or time bounds')
                 return json.loads(content)
     except Exception:
         raise RuntimeError('Remote request failed; inspect job before resubmitting') from None
@@ -67,7 +68,9 @@ def poll_prediction(remote_id, payload, context):
     status = response.get('status')
     if status in {'pending', 'queued', 'submitted', 'running'}:
         return {'status': 'running'}
-    if status in {'failed', 'cancelled'}:
+    if status == 'failed':
+        return failed_job('Boltz prediction failed', context, provider_error=response)
+    if status == 'cancelled':
         return {'status': status}
     if status != 'completed':
         raise ValueError('Unknown self-hosted Boltz job state')
