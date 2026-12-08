@@ -22,7 +22,7 @@ A typical campaign is:
    references to OpenFE `create_from_boltz`. Reuse the reference structure across
    batches. OpenFE extracts the components and places candidates into the
    reference frame; do not request separate aligned PDB/SDF uploads first.
-3. Ask BayBE for a small initial batch with no measurements; evaluate that recommendation using the selected scoring skill's `source_action_id` input (RDKit for descriptors, Boltz for binding predictions).
+3. Ask BayBE for a small initial batch with no measurements; evaluate that recommendation using the selected scoring skill's `source_action_id` input (RDKit for descriptors, Boltz for binding predictions). For RBFE, use the linked OpenFE workflow below.
 4. Repeat recommendation and evaluation using cumulative measurement action references. Let validated observations inform the next batch. Preserve the user's requested round count within installed operation limits and the campaign's remaining tool budget.
 5. Call the BayBE `rank` operation with all measurement action references, then cite its resulting action in `finish.evidence`. Report best values or the Pareto front, failures, exclusions, actual evaluations, constraints, and the difference between computational descriptors and experimental evidence. A prose ranking alone does not produce the structured report needed by the UI.
 
@@ -51,10 +51,21 @@ missing context, credentials, unavailable capabilities, or consequential choices
 Do not replace binding objectives with QED/logP. Explicit OpenFE/free-energy
 requests require the appropriate OpenFE contract. Use Boltz to supply predicted
 complex structures for OpenFE, then use OpenFE to calculate free energies; do not
-substitute Boltz scores for binding free energies. A missing BayBE free-energy
-objective is a separate optimizer limitation, not a lack of pose generation.
-Preserve the requested adaptive rounds and batch size; explain that limitation
-without silently changing an adaptive RBFE request into a fixed panel.
+substitute Boltz scores for binding free energies.
+
+For adaptive RBFE, BayBE supports `openfe_relative_binding_free_energy` with
+`MIN` (kcal/mol). Recommend from the similarity-filtered library, predict the
+selected batch with Boltz, then call OpenFE `create_from_boltz` with the completed
+Boltz actions, fixed reference, and `recommendation_action_id` for that batch.
+Complete `prep`, `plan`, `submit`, and `collect` before recommending again. Feed
+cumulative completed **OpenFE collect action IDs** to BayBE; Boltz scores are
+only ancillary data in this workflow. For two rounds of three, the second three
+are selected using the first three's RBFE values. Rank all six using those same
+RBFE observations. Keep the exact reference artifact, target, repeat count,
+service deployment and calculation defaults unchanged. Three repeats are the
+default when unspecified. Missing or quality-failed values block the next round;
+do not fabricate them or silently switch to a fixed panel. The reference is a
+separate baseline, not one of the six selected analogues.
 
 Library breadth is separate from scoring budget. Preserve requested batch size
 and iterations for BayBE; do not use their product as the HEALER library cap.
