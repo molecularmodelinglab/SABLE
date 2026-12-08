@@ -1,0 +1,338 @@
+{
+  "schema_version": 1,
+  "id": "tanimoto-similarity",
+  "version": "1.0.0",
+  "description": "Calculate Morgan/Tanimoto similarity to an explicit reference and filter enumerated libraries before RBFE, using a default inclusive 0.60 cutoff.",
+  "operations": [
+    {
+      "id": "filter",
+      "handler": "filter_candidates",
+      "budget_units": 1,
+      "description": "Score all recorded candidates or an explicit set and return a filtered candidate library with preserved IDs, constraints, and exclusion reasons.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference_smiles": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Actual RBFE reference ligand, or the explicit reference for a general similarity calculation."
+          },
+          "source_action_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Recorded candidate-library action from this campaign; all candidates are filtered."
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                },
+                "smiles": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "id",
+                "smiles"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          },
+          "minimum_similarity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.6,
+            "description": "Inclusive cutoff on unrounded scores. RBFE requires at least 0.60."
+          }
+        },
+        "required": [
+          "reference_smiles"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "source_action_id"
+            ]
+          },
+          {
+            "required": [
+              "candidates"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "candidate_library"
+          },
+          "starting_smiles": {
+            "type": "string",
+            "minLength": 1
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                },
+                "smiles": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "id",
+                "smiles"
+              ]
+            },
+            "maxItems": 100000
+          },
+          "constraints": {
+            "type": "object",
+            "description": "Inherited scaffold and property constraints; this step's cutoff and reference are recorded in similarity."
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "candidate_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                },
+                "input_smiles": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "reason": {
+                  "enum": [
+                    "below_similarity_threshold",
+                    "invalid_or_disconnected_structure"
+                  ]
+                },
+                "similarity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "candidate_id",
+                "input_smiles",
+                "reason"
+              ]
+            },
+            "maxItems": 100000
+          },
+          "similarity": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "metric": {
+                "const": "Tanimoto"
+              },
+              "reference_smiles": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input_reference_smiles": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "minimum_similarity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "fingerprint": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "const": "Morgan"
+                  },
+                  "radius": {
+                    "const": 2
+                  },
+                  "n_bits": {
+                    "const": 2048
+                  },
+                  "include_chirality": {
+                    "const": true
+                  },
+                  "use_bond_types": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "type",
+                  "radius",
+                  "n_bits",
+                  "include_chirality",
+                  "use_bond_types"
+                ]
+              },
+              "rdkit_version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "scores": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "candidate_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                    },
+                    "input_smiles": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "canonical_smiles": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "similarity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "passes": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "candidate_id",
+                    "input_smiles",
+                    "canonical_smiles",
+                    "similarity",
+                    "passes"
+                  ]
+                },
+                "maxItems": 100000
+              }
+            },
+            "required": [
+              "metric",
+              "reference_smiles",
+              "input_reference_smiles",
+              "minimum_similarity",
+              "fingerprint",
+              "rdkit_version",
+              "scores"
+            ]
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "input_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "retained_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "excluded_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "below_threshold_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "invalid_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "input_count",
+              "retained_count",
+              "excluded_count",
+              "below_threshold_count",
+              "invalid_count"
+            ]
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "tool": {
+                "const": "RDKit"
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source_action_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "tool",
+              "version",
+              "source_action_id"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "starting_smiles",
+          "candidates",
+          "constraints",
+          "exclusions",
+          "similarity",
+          "summary",
+          "provenance"
+        ]
+      }
+    }
+  ],
+  "workers": {
+    "compute": {
+      "file": "worker.py",
+      "handler": "run",
+      "timeout_seconds": 120
+    }
+  },
+  "requirements": {
+    "modules": [
+      "rdkit"
+    ]
+  }
+}
