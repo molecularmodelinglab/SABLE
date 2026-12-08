@@ -5,6 +5,7 @@ import re
 import time
 
 import httpx
+from sable_runtime.diagnostics import failed_job, http_error
 
 
 def _request(context, method, path, **kwargs):
@@ -18,12 +19,12 @@ def _request(context, method, path, **kwargs):
             with client.stream(method, context.service.endpoint.rstrip('/') + path,
                                headers=headers, **kwargs) as response:
                 if not 200 <= response.status_code < 300:
-                    raise ValueError()
+                    raise http_error('OpenFE request failed', response, response.iter_bytes, deadline=deadline)
                 content = bytearray()
                 for chunk in response.iter_bytes():
                     content.extend(chunk)
                     if len(content) > 4_000_000 or time.monotonic() > deadline:
-                        raise ValueError()
+                        raise ValueError('OpenFE response exceeded size or time bounds')
                 return json.loads(content)
     except Exception:
         raise RuntimeError('Remote request failed; inspect job before resubmitting') from None
@@ -112,9 +113,11 @@ def poll_stage(remote_id, payload, context):
         previous = {'prep': None, 'plan': 'prep', 'submit': 'plan'}[payload['stage']]
         if operation.get('operation') == previous and operation.get('status') == 'done':
             return {'status': 'running'}
-        return {'status': 'failed'}
+        return failed_job('OpenFE returned an unexpected phase', context,
+                          provider_error=operation, details={'expected_phase':payload['stage'], 'actual_phase':operation.get('operation')})
     if operation.get('status') == 'failed':
-        return {'status': 'failed'}
+        return failed_job('OpenFE phase failed', context, provider_error=operation,
+                          details={'stage':payload['stage']})
     if operation.get('status') == 'running':
         return {'status': 'running'}
     if operation.get('status') != 'done':
@@ -167,13 +170,14 @@ def poll_collect(remote_id, payload, context):
         raise ValueError('OpenFE campaign changed during collection')
     runs = _index(summary.get('runs', []), 'name')
     if not runs:
-        return {'status': 'failed'}
+        return failed_job('OpenFE returned no runs to collect', context)
     if any(row.get('state') not in {'done', 'failed'} for row in runs.values()):
         return {'status': 'running'}
     done = {name for name, row in runs.items() if row['state'] == 'done'}
     failed = sorted(set(runs) - done)
     if not done:
-        return {'status': 'failed'}
+        return failed_job('All OpenFE runs failed', context,
+                          provider_error={'error':list(runs.values())}, details={'failed_runs':failed})
     for name in done:
         repeats = runs[name].get('repeats')
         if isinstance(repeats, bool) or not isinstance(repeats, int) or repeats < payload['repeats']:
