@@ -1,0 +1,416 @@
+{
+  "schema_version": 1,
+  "id": "mcs-similarity",
+  "version": "1.0.0",
+  "description": "Filter RBFE candidates by OpenFE-compatible MCS heavy-atom core coverage >=0.60 before BayBE selection and Boltz structures; retain identities and explicit exclusions.",
+  "operations": [
+    {
+      "id": "filter",
+      "handler": "filter_candidates",
+      "budget_units": 1,
+      "description": "Screen a recorded library or explicit candidates by ring-preserving common-core coverage against the fixed RBFE reference.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference_smiles": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Actual RBFE reference ligand, or the explicit reference for a general similarity calculation."
+          },
+          "source_action_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Recorded candidate-library action from this campaign; all candidates are filtered."
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                },
+                "smiles": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "id",
+                "smiles"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          },
+          "min_core_fraction": {
+            "type": "number",
+            "minimum": 0.6,
+            "maximum": 1,
+            "default": 0.6,
+            "description": "Minimum shared heavy atoms divided by the smaller molecule heavy-atom count. RBFE requires at least 0.60."
+          }
+        },
+        "required": [
+          "reference_smiles"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "source_action_id"
+            ]
+          },
+          {
+            "required": [
+              "candidates"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "candidate_library"
+          },
+          "starting_smiles": {
+            "type": "string",
+            "minLength": 1
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                },
+                "smiles": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "id",
+                "smiles"
+              ]
+            },
+            "maxItems": 100000
+          },
+          "constraints": {
+            "type": "object",
+            "description": "Inherited scaffold and property constraints; this step's cutoff and reference are recorded in similarity."
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "candidate_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                },
+                "input_smiles": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "reason": {
+                  "enum": [
+                    "below_core_fraction",
+                    "invalid_or_disconnected_structure",
+                    "mcs_timeout",
+                    "no_common_core",
+                    "ring_break"
+                  ]
+                },
+                "core_fraction": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "core_atoms": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "candidate_id",
+                "input_smiles",
+                "reason"
+              ]
+            },
+            "maxItems": 100000
+          },
+          "similarity": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "metric": {
+                "const": "MCS coverage"
+              },
+              "reference_smiles": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input_reference_smiles": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "min_core_fraction": {
+                "type": "number",
+                "minimum": 0.6,
+                "maximum": 1
+              },
+              "denominator": {
+                "const": "smaller_molecule_heavy_atoms"
+              },
+              "settings": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "atom_compare": {
+                    "const": "elements"
+                  },
+                  "bond_compare": {
+                    "const": "order"
+                  },
+                  "maximize_bonds": {
+                    "const": true
+                  },
+                  "ring_matches_ring_only": {
+                    "const": true
+                  },
+                  "complete_rings_only": {
+                    "const": true
+                  },
+                  "match_valences": {
+                    "const": false
+                  },
+                  "match_chiral_tag": {
+                    "const": false
+                  },
+                  "timeout_seconds": {
+                    "const": 10
+                  }
+                },
+                "required": [
+                  "atom_compare",
+                  "bond_compare",
+                  "maximize_bonds",
+                  "ring_matches_ring_only",
+                  "complete_rings_only",
+                  "match_valences",
+                  "match_chiral_tag",
+                  "timeout_seconds"
+                ]
+              },
+              "rdkit_version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "scores": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "candidate_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                    },
+                    "input_smiles": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "canonical_smiles": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "passes": {
+                      "type": "boolean"
+                    },
+                    "core_atoms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "core_smarts": {
+                      "type": "string"
+                    },
+                    "reference_heavy_atoms": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "candidate_heavy_atoms": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "core_fraction": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "reference_coverage": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "candidate_coverage": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "perturbed_atoms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "breaks_ring": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "candidate_id",
+                    "input_smiles",
+                    "canonical_smiles",
+                    "passes",
+                    "core_atoms",
+                    "core_smarts",
+                    "reference_heavy_atoms",
+                    "candidate_heavy_atoms",
+                    "core_fraction",
+                    "reference_coverage",
+                    "candidate_coverage",
+                    "perturbed_atoms",
+                    "breaks_ring"
+                  ]
+                },
+                "maxItems": 100000
+              }
+            },
+            "required": [
+              "metric",
+              "reference_smiles",
+              "input_reference_smiles",
+              "min_core_fraction",
+              "denominator",
+              "settings",
+              "rdkit_version",
+              "scores"
+            ]
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "input_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "retained_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "excluded_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "below_threshold_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "invalid_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "timeout_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "no_core_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "ring_break_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "input_count",
+              "retained_count",
+              "excluded_count",
+              "below_threshold_count",
+              "invalid_count",
+              "timeout_count",
+              "no_core_count",
+              "ring_break_count"
+            ]
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "tool": {
+                "const": "RDKit"
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source_action_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "tool",
+              "version",
+              "source_action_id"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "starting_smiles",
+          "candidates",
+          "constraints",
+          "exclusions",
+          "similarity",
+          "summary",
+          "provenance"
+        ]
+      }
+    }
+  ],
+  "workers": {
+    "compute": {
+      "file": "worker.py",
+      "handler": "run",
+      "timeout_seconds": 120
+    }
+  },
+  "requirements": {
+    "modules": [
+      "rdkit"
+    ]
+  }
+}
