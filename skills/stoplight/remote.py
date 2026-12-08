@@ -5,6 +5,7 @@ import math
 import time
 
 import httpx
+from sable_runtime.diagnostics import failed_job, http_error
 
 
 PROPERTIES = (
@@ -19,7 +20,7 @@ PROPERTIES = (
 
 
 def _request(context, method, path, **kwargs):
-    """Do not retry submissions, follow redirects, or expose provider error text."""
+    """Retain bounded errors without retrying submissions or following redirects."""
     endpoint = context.service.endpoint.rstrip('/')
     headers = {'Accept': 'application/json'}
     if context.secret:
@@ -30,7 +31,7 @@ def _request(context, method, path, **kwargs):
                           transport=httpx.HTTPTransport(retries=0), trust_env=False) as client:
             with client.stream(method, endpoint + path, headers=headers, **kwargs) as response:
                 if not 200 <= response.status_code < 300:
-                    raise ValueError('Remote service rejected request')
+                    raise http_error('Stoplight request failed', response, response.iter_bytes, deadline=deadline)
                 content = bytearray()
                 for chunk in response.iter_bytes():
                     content.extend(chunk)
@@ -74,7 +75,8 @@ def submit(payload, context):
         else:
             measurements.append({**molecule, 'properties': values})
     if not measurements:
-        return {'status': 'failed'}
+        return failed_job('Stoplight returned no usable measurements', context,
+                          details={'exclusions':exclusions}, phase='submit')
     result = {'kind': 'molecular_properties', 'provider': 'stoplight',
               'measurements': measurements, 'exclusions': exclusions,
               'precision': payload.get('precision', 2)}

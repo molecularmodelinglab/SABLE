@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "stoplight",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Remote Stoplight molecular properties with explicit identities and partial exclusions.",
   "operations": [
     {
