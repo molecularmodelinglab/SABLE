@@ -185,7 +185,7 @@ def test_mixed_targets_are_rejected_before_reading_artifacts():
 def test_rbfe_still_rejects_low_similarity_before_coordinate_work():
     inputs, context, _ = prepare()
     context.results['screen']['results'][0]['measurement']['smiles'] = 'c1ccccc1'
-    with pytest.raises(ValueError, match='Tanimoto similarity >= 0.65'):
+    with pytest.raises(ValueError, match='Tanimoto similarity >= 0.60'):
         load('operations').create_from_boltz(inputs, context)
     context.read_artifact.assert_not_called()
     context.submit_job.assert_not_called()

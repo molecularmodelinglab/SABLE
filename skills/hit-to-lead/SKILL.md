@@ -12,7 +12,7 @@ A typical campaign is:
 1. Evaluate the starting molecule separately if improvement will be reported.
 2. Enumerate a constrained library once with HEALER. Keep the original constraints and library reference throughout optimization.
    For RBFE, load `tanimoto-similarity` and filter that library against the actual
-   reference ligand with `minimum_similarity: 0.65` (or the user's stricter cutoff)
+   reference ligand with `minimum_similarity: 0.60` (or the user's stricter cutoff)
    before choosing a batch. Use the resulting filter action as the library reference
    for all subsequent selection and scoring. Preserve candidate IDs when preparing
    OpenFE artifacts. If none pass, report the exclusions and revise enumeration

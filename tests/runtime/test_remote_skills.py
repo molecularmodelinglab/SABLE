@@ -279,7 +279,7 @@ def test_rbfe_rejects_ineligible_candidates_before_artifact_reads_or_submission(
     inputs = {'protocol': 'rbfe', 'reference': 'ref', 'repeats': 3, 'protein_artifact_id': 'protein',
               'ligands': [{'id': 'ref', 'smiles': 'CCCC(C)C', 'artifact_id': 'ref'},
                           {'id': 'low', 'smiles': smiles, 'artifact_id': 'low'}]}
-    with pytest.raises(ValueError, match='Tanimoto similarity >= 0.65'):
+    with pytest.raises(ValueError, match='Tanimoto similarity >= 0.60'):
         ops.create(inputs, context(read_artifact=read, submit_job=submit))
     read.assert_not_called()
     submit.assert_not_called()
