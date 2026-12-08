@@ -11,6 +11,16 @@ never ask the model to reconstruct coordinates. Provide unique ligand IDs, corre
 SMILES, protocol and repeat count. Network protocols additionally require a
 reference ligand ID from that same list.
 
+For **RBFE**, load `tanimoto-similarity` and filter the enumerated library against
+the explicit reference ligand before candidate selection or coordinate preparation.
+Retain only candidates with Morgan/Tanimoto similarity **>= 0.60** (radius 2,
+2048 bits, chirality and bond types enabled). Use the filter action's candidate
+IDs and the same reference throughout. `create` independently rechecks every
+candidate-reference pair and rejects the entire request before queueing if any
+candidate is invalid or below 0.60. It does not silently remove ligands. This
+screening threshold does not guarantee a valid atom mapping or replace pose and
+quality checks. ABFE and SepTop do not apply this RBFE cutoff.
+
 Coordinates must already be in one bound coordinate frame. Each SDF represents
 one ligand, and the PDB represents the intended protein without unresolved extra
 components. Before queueing, RDKit requires exactly one readable molecule, finite

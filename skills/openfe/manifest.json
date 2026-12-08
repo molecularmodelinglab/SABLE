@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "openfe",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Owned OpenFE campaigns with explicit phase jobs and scientifically typed collection.",
   "operations": [
     {

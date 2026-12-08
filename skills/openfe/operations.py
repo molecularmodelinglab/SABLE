@@ -5,6 +5,8 @@ import math
 
 from rdkit import Chem
 
+from sable_runtime.similarity import RBFE_MIN_SIMILARITY, score_candidates
+
 
 def _validate_ligand(text, smiles):
     supplier = Chem.ForwardSDMolSupplier(io.BytesIO(text.encode()), removeHs=False)
@@ -37,6 +39,17 @@ def create(inputs, context):
     elif 'reference' in inputs:
         raise ValueError('ABFE is absolute and does not accept a reference offset')
     payload = dict(inputs)
+    if inputs['protocol'] == 'rbfe':
+        reference = next(row for row in inputs['ligands'] if row['id'] == inputs['reference'])
+        candidates = [row for row in inputs['ligands'] if row['id'] != inputs['reference']]
+        similarity = score_candidates(reference['smiles'], candidates)
+        if similarity['exclusions']:
+            excluded = ', '.join(row['candidate_id'] for row in similarity['exclusions'])
+            raise ValueError(
+                f'RBFE requires candidate-reference Tanimoto similarity >= {RBFE_MIN_SIMILARITY:.2f}; '
+                f'ineligible candidates: {excluded}. Use tanimoto-similarity.filter before creating the campaign.'
+            )
+        payload['similarity_filter'] = similarity['similarity']
     payload.pop('protein_artifact_id')
     payload['protein_pdb'] = context.read_artifact(inputs['protein_artifact_id'])
     payload['ligands'] = [{'id': row['id'], 'smiles': row['smiles'],
