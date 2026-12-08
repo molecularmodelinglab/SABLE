@@ -9,7 +9,7 @@ type ScientificResult = { observations?: unknown; kind?: string; candidates?: { 
 type JobStatus = 'queued' | 'submitting' | 'unknown' | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled' | 'timed_out' | 'cancelling'
 type Job = { id: string; campaign: string; action: string; skill_id: string; remote_id: string | null; status: JobStatus; can_cancel: boolean; can_reconcile: boolean; created: string | number; updated: string | number; next_poll: string | number | null; deadline: string | number | null; result?: unknown; error?: unknown; diagnostics?: Record<string, unknown> }
 type Artifact = { id: string; name: string; size_bytes: number; sha256: string }
-type Campaign = { history?: { role: string; content?: string; decision?: { name: string; arguments: { question?: string; skill_id?: string; operation_id?: string } }; result?: { action_id?: string } }[]; execution_mode?: string; execution_error?: string | null; budget_reason?: string | null; id: string; status: string; busy: boolean; question: string | null; error: string | null; turns: number; max_turns: number; report: { summary: string; evidence: string[] } | null; results: Record<string, ScientificResult>; jobs?: Job[]; artifacts?: Artifact[]; skills?: { id: string; version: string; digest: string }[]; model?: string; metrics?: { tool_actions: number; max_tool_actions: number; operation_units: number; max_operation_units: number; input_tokens: number; output_tokens: number } }
+type Campaign = { diagnostics?: Record<string, unknown>; history?: { role: string; content?: string; decision?: { name: string; arguments: { question?: string; skill_id?: string; operation_id?: string } }; result?: { action_id?: string } }[]; execution_mode?: string; execution_error?: string | null; budget_reason?: string | null; id: string; status: string; busy: boolean; question: string | null; error: string | null; turns: number; max_turns: number; report: { summary: string; evidence: string[] } | null; results: Record<string, ScientificResult>; jobs?: Job[]; artifacts?: Artifact[]; skills?: { id: string; version: string; digest: string }[]; model?: string; metrics?: { tool_actions: number; max_tool_actions: number; operation_units: number; max_operation_units: number; input_tokens: number; output_tokens: number } }
 type CampaignSummary = { id: string; title: string; status: string; busy: boolean; execution_mode?: string }
 type CampaignPage = { items: CampaignSummary[]; next_cursor: string | null }
 type Capability = { id: string; version: string; description: string; digest: string; available: boolean; resumable: boolean; requirements: unknown; operations: { id: string; description: string }[] }
@@ -332,6 +332,7 @@ export function CampaignsPage() {
           {campaign && !campaign.question && !campaign.report && <p className="workspace-progress" role="status">{status}{campaign.execution_mode === 'running' ? '. You can leave this page; the campaign continues in the background.' : campaign.execution_mode === 'draft' ? '. Add files in Campaign details, then start when ready.' : ''}</p>}
           {campaign?.error && <p role="alert">The agent step stopped: {campaign.error}. Review Activity below. No uncertain operation will be automatically resubmitted.</p>}
           {campaign?.execution_error && <p role="alert">{campaign.execution_error}</p>}
+          {campaign?.diagnostics && <details><summary>Error details</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(campaign.diagnostics, null, 2)}</pre></details>}
           {jobError && <p role="alert">{jobError}</p>}
           {campaign && <>
           <details className="campaign-inline-jobs" open={campaign.status === 'waiting_jobs'}><summary>Calculations <span>{campaign.jobs?.length || 0}</span></summary>
@@ -354,6 +355,7 @@ export function CampaignsPage() {
           {job.status === 'cancelling' && <p>Cancellation requested; remote work is not yet confirmed stopped.</p>}
           {job.status === 'cancelled' && <p>This job is recorded as cancelled; see trace for submission details.</p>}
           {job.status === 'timed_out' && <p role="alert">Tracking timed out. Remote work may still be running; check the remote service.</p>}
+          {job.error === 'submission_rejected' && <p role="alert">The provider rejected this submission before accepting a job. Review the job diagnostics and correct the request or configuration.</p>}
           {job.error != null && <pre role="alert" style={{ whiteSpace: 'pre-wrap' }}>{detail(job.error)}</pre>}
           {job.diagnostics != null && <details><summary>Job diagnostics</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(job.diagnostics, null, 2)}</pre></details>}
           {job.result != null && <details><summary>{job.status === 'partial' ? 'Partial job result' : 'Recorded job result'}</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{detail(job.result)}</pre></details>}

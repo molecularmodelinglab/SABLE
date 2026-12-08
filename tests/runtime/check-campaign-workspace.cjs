@@ -59,6 +59,13 @@ async function view(scenario) {
   await fresh.click('Compare the properties of these molecules  ↗')
   assert.equal(fresh.nodes().find(node => node.props?.id === 'agent-prompt').props.value, 'Compare the properties of these molecules')
   const campaign = { id: 'test-campaign', status: 'awaiting_user', question: 'Which property matters most?', busy: false, turns: 1, max_turns: 24, results: {}, history: [{ role: 'user', content: 'Compare my molecules' }, { role: 'assistant', decision: { name: 'ask_user', arguments: { question: 'Which property matters most?' } } }] }
+  const submissionRejected = await view({ catalog, campaign: { ...campaign, status: 'waiting_jobs', jobs: [{ id: 'rejected-job', skill_id: 'healer-api', status: 'failed', error: 'submission_rejected', diagnostics: { phase: 'submit', http_status: 400, provider_error: { detail: 'Unknown building block library: US_stock' } } }] } })
+  assert.match(submissionRejected.text(), /provider rejected this submission before accepting a job/)
+  assert.match(submissionRejected.text(), /Unknown building block library: US_stock/)
+  assert.doesNotMatch(submissionRejected.text(), /submission outcome is unknown/)
+  const modelErrored = await view({ catalog, campaign: { ...campaign, status: 'failed', error: 'agent_step_failed', diagnostics: { phase: 'agent_step', http_status: 401, message: 'Model authentication failed' } } })
+  assert.match(modelErrored.text(), /Error details/)
+  assert.match(modelErrored.text(), /Model authentication failed/)
   const active = await view({ catalog, campaign })
   assert.equal(active.nodes().filter(node => node.type === 'textarea').length, 1)
   assert.ok(active.nodes().find(node => node.props?.id === 'agent-reply'))
