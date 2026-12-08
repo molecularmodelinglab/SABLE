@@ -34,7 +34,7 @@ def test_history_keeps_user_constraints_and_latest_feedback(length):
 @pytest.fixture
 def report_campaign(service):
     service.registry.install(Path(__file__).resolve().parents[2] / 'skills/baybe')
-    service.allowed |= frozenset({('baybe', '1.3.0')})
+    service.allowed |= frozenset({('baybe', '1.3.1')})
     service.discovery_allowed = service.allowed
     created = service.create('alice', 'Optimize a candidate library')
     targets = [{'name': 'qed', 'mode': 'MAX', 'bounds': [0, 1]}]
@@ -60,7 +60,7 @@ def report_campaign(service):
     with service.ledger.connect() as db:
         state = json.loads(db.execute('SELECT state FROM agent_campaigns WHERE id=?', (created['id'],)).fetchone()[0])
         state['results'] = results
-        state['loaded']['baybe'] = service.registry.describe('baybe', '1.3.0', service.allowed)
+        state['loaded']['baybe'] = service.registry.describe('baybe', '1.3.1', service.allowed)
         for _ in range(17):
             state['history'].append({'role': 'assistant',
                                      'decision': decision('load_skill', skill_id='baybe').model_dump(),

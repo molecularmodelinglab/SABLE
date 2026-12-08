@@ -279,7 +279,7 @@ def test_rbfe_rejects_ineligible_candidates_before_artifact_reads_or_submission(
     inputs = {'protocol': 'rbfe', 'reference': 'ref', 'repeats': 3, 'protein_artifact_id': 'protein',
               'ligands': [{'id': 'ref', 'smiles': 'CCCC(C)C', 'artifact_id': 'ref'},
                           {'id': 'low', 'smiles': smiles, 'artifact_id': 'low'}]}
-    with pytest.raises(ValueError, match='Tanimoto similarity >= 0.60'):
+    with pytest.raises(ValueError, match='MCS core coverage >= 0.60'):
         ops.create(inputs, context(read_artifact=read, submit_job=submit))
     read.assert_not_called()
     submit.assert_not_called()
@@ -287,7 +287,7 @@ def test_rbfe_rejects_ineligible_candidates_before_artifact_reads_or_submission(
 
 def test_rbfe_accepts_exactly_sixty_percent_and_records_actual_reference():
     ops = module('openfe', 'operations')
-    reference, candidate = 'CCCC(C)C', 'CCCCC(C)C'
+    reference, candidate = 'CCCOC', 'CCCN(C)C'
     artifacts = {'protein': 'ATOM  fixture', 'ref': ligand_sdf(reference), 'candidate': ligand_sdf(candidate)}
     queued = Mock(return_value={'kind': 'remote_job', 'job_id': 'fixture', 'status': 'queued'})
     inputs = {'protocol': 'rbfe', 'reference': 'ref', 'repeats': 3, 'protein_artifact_id': 'protein',
@@ -297,8 +297,9 @@ def test_rbfe_accepts_exactly_sixty_percent_and_records_actual_reference():
     assert result['kind'] == 'remote_job'
     evidence = queued.call_args.args[1]['similarity_filter']
     assert evidence['reference_smiles'] == reference
-    assert evidence['minimum_similarity'] == .6
-    assert evidence['scores'][0]['similarity'] == .6
+    assert evidence['min_core_fraction'] == .6
+    assert evidence['scores'][0]['core_fraction'] == .6
+    assert evidence['scores'][0]['core_atoms'] == 3
 
 
 @pytest.mark.parametrize('protocol', ['abfe', 'septop'])
@@ -351,6 +352,7 @@ def test_openfe_upload_and_readonly_recovery(monkeypatch):
     posted = json.loads(request.call_args.kwargs['data']['campaign'])
     assert posted['alignment'] == {'pose': 'keep'}
     assert posted['network'] == {'method': 'radial', 'central_ligand': 'ref'}
+    assert posted['similarity'] == {'min_core_fraction': .6, 'allow_ring_break': False}
     assert len(request.call_args.kwargs['files']) == 3
     recovered = validate('openfe', 'create', remote.poll_create(payload['campaign_name'], payload, context()))
     assert recovered == created
