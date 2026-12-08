@@ -1,0 +1,38 @@
+# Shared HEALER defaults. Edit this file instead of workers or manifests.
+# Explicit operation inputs override shared defaults within the product ceiling.
+defaults:
+  stock: combined_stock
+  mode: MoleculeHEALER
+  reaction_tags: [all]
+  max_total_products: 8000
+  n_compositions: 100
+  max_bbs_per_frag: 10
+  seed: 42
+  max_evals_per_comp: 5000000
+  max_products_per_comp: null
+  shuffle_bb_order: false
+  sim_threshold: 0.5
+  randomize_compositions: true
+  retro_tree_depth: 2
+  min_frag_size: 3
+  site_rules:
+    MW: [0, 500]
+    HBD: [0, 5]
+    HBA: [0, 10]
+    TPSA: [0, 200]
+    RotB: [0, 10]
+    Rings: [0, 10]
+    ArRings: [0, 5]
+    Chiral: [0, 5]
+  site_struct_rules: []
+
+limits:
+  max_total_products: 20000
+
+# SABLE's local result filter and logging; these are not API request fields.
+local:
+  min_similarity: 0.25
+  verbose: 2
+
+# Both skills use defaults above. The API sends only fields supported by its
+# selected mode. Its server can clamp requests to its own deployment limits.
