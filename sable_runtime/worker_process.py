@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 import json
 import sys
+from .diagnostics import capture_error
 
 
 def main():
@@ -13,7 +14,8 @@ def main():
             output = namespace[request['handler']](request['payload'])
         print(json.dumps(output, allow_nan=False))
         return 0
-    except Exception:
+    except Exception as exc:
+        print(json.dumps({'diagnostics': capture_error(exc, phase='local_worker')}))
         return 1
 
 
