@@ -1,4 +1,4 @@
-"""Reproducible reference similarity shared by library filtering and RBFE admission."""
+"""Optional fingerprint similarity; RBFE admission uses common_core instead."""
 import math
 
 from rdkit import Chem, DataStructs, rdBase
@@ -7,7 +7,9 @@ from rdkit.Chem import rdFingerprintGenerator
 from .science import canonical
 
 
-RBFE_MIN_SIMILARITY = 0.65
+DEFAULT_MIN_SIMILARITY = 0.60
+# Compatibility for older pinned skill packages; current RBFE uses MCS coverage.
+RBFE_MIN_SIMILARITY = DEFAULT_MIN_SIMILARITY
 MAX_CANDIDATES = 100000
 FINGERPRINT = {
     'type': 'Morgan',
@@ -18,7 +20,7 @@ FINGERPRINT = {
 }
 
 
-def score_candidates(reference_smiles, candidates, minimum_similarity=RBFE_MIN_SIMILARITY):
+def score_candidates(reference_smiles, candidates, minimum_similarity=DEFAULT_MIN_SIMILARITY):
     """Retain scores >= the cutoff without rounding; invalid structures never pass."""
     if (isinstance(minimum_similarity, bool)
             or not isinstance(minimum_similarity, (int, float))
