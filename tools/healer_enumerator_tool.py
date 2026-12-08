@@ -137,7 +137,7 @@ class HealerEnumeratorTool(BaseTool):
         self,
         molecule: str,
         n_compositions: Optional[int] = 100,
-        max_evals_per_comp: Optional[int] = 500_000,
+        max_evals_per_comp: Optional[int] = 5_000_000,
         randomize_compositions: Optional[bool] = True,
         random_seed: Optional[int] = 42,
         custom_split_sites: Optional[List[Tuple]] = None,
