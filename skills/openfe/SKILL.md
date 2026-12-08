@@ -15,7 +15,7 @@ route, and do not claim that the installed workflow cannot generate poses.
 
 For self-hosted Boltz, use `predict` for the reference and `screen` for a recorded
 candidate batch. For Platform, `screen` the batch; obtain a separate reference
-screen using a one-candidate library (the `tanimoto-similarity.filter` operation
+screen using a one-candidate library (the `mcs-similarity.filter` operation
 can create that library from an explicit `{id, smiles}` reference record).
 Only predict the requested batch plus a reusable reference, not the whole
 filtered library by default. Preserve candidate IDs. A requested OpenFE workflow
@@ -67,15 +67,20 @@ the model to reconstruct coordinates. Both creation operations derive provider
 campaign names from the owned campaign/action. Supply unique ligand IDs and an
 explicit reference from the same selected set for network protocols.
 
-For **RBFE**, load `tanimoto-similarity` and filter the enumerated library against
-the explicit reference ligand before candidate selection or coordinate preparation.
-Retain only candidates with Morgan/Tanimoto similarity **>= 0.65** (radius 2,
-2048 bits, chirality and bond types enabled). Use the filter action's candidate
-IDs and the same reference throughout. Both creation operations recheck every
-candidate-reference pair and reject the entire request before queueing if any
-candidate is invalid or below 0.65. It does not silently remove ligands. This
-screening threshold does not guarantee a valid atom mapping or replace pose and
-quality checks. ABFE and SepTop do not apply this RBFE cutoff.
+For **RBFE**, load `mcs-similarity` and filter the enumerated library against
+the explicit reference before BayBE selection or Boltz coordinate preparation.
+Require **MCS core coverage >= 0.60**, calculated as shared heavy atoms divided
+by the smaller molecule's heavy-atom count. Match ring atoms to ring atoms and
+retain complete rings. Tanimoto is optional; a fingerprint score above 0.70 can
+still fail OpenFE's 0.60 common-core gate. Use the filter action's candidate IDs
+and the same reference throughout. Both creation operations recheck every pair
+and reject the entire request before queueing if any candidate fails or its MCS
+search times out. The request explicitly sets `similarity.min_core_fraction: 0.60`
+and `similarity.allow_ring_break: false` on the service. No ligands are silently
+removed. A higher minimum is stricter; a provider message saying to raise it to
+keep a rejected compound has the direction backwards. Passing this gate does
+not replace atom-mapping, charge, stereochemical, pose or simulation quality
+checks. ABFE and SepTop do not apply this RBFE cutoff.
 
 For the separate PDB/SDF `create` route, coordinates must already be in one bound
 coordinate frame. Each SDF represents

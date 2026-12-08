@@ -7,6 +7,7 @@ import time
 import httpx
 from sable_runtime.diagnostics import failed_job, http_error
 from sable_runtime.free_energy import validate_service
+from sable_runtime.common_core import RBFE_MIN_CORE_FRACTION
 
 
 def _request(context, method, path, **kwargs):
@@ -86,6 +87,8 @@ def submit_create(payload, context):
         campaign.update(protein=protein, ligands=ligands,
                         reference=payload['reference'], alignment={'pose': 'mcs' if predicted else 'keep'},
                         network={'method': 'radial', 'central_ligand': payload['reference']})
+        if payload['protocol'] == 'rbfe':
+            campaign['similarity'] = {'min_core_fraction': RBFE_MIN_CORE_FRACTION, 'allow_ring_break': False}
     response = _request(context, 'POST', '/campaigns/upload',
                         data={'campaign': json.dumps(campaign)}, files=files)
     if response.get('name') != payload['campaign_name'] or response.get('protocol') != payload['protocol']:

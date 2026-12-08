@@ -11,12 +11,15 @@ A typical campaign is:
 
 1. Evaluate the starting molecule separately if improvement will be reported.
 2. Enumerate a constrained library once with HEALER. Keep the original constraints and library reference throughout optimization.
-   For RBFE, load `tanimoto-similarity` and filter that library against the actual
-   reference ligand with `minimum_similarity: 0.60` (or the user's stricter cutoff)
+   For RBFE, load `mcs-similarity` and filter that library against the actual
+   reference ligand with `min_core_fraction: 0.60` (or the user's stricter cutoff)
    before choosing a batch. Use the resulting filter action as the library reference
    for all subsequent selection and scoring. Preserve candidate IDs when preparing
    OpenFE artifacts. If none pass, report the exclusions and revise enumeration
    constraints with the user; do not relax the RBFE minimum to fill a batch.
+   MCS measures shared heavy atoms relative to the smaller ligand and preserves
+   complete rings, matching OpenFE's gate. Tanimoto is only an optional prefilter;
+   do not require it or treat a high fingerprint score as evidence of an adequate core.
    Run Boltz for the seed/reference and each selected RBFE batch using the same
    protein sequences and chain IDs, then pass completed prediction/screen action
    references to OpenFE `create_from_boltz`. Reuse the reference structure across

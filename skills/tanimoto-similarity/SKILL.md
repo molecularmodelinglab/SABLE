@@ -1,20 +1,35 @@
 ---
 name: tanimoto-similarity
-description: Calculate reference-relative Tanimoto similarity and filter enumerated candidate libraries before RBFE, retaining compounds with scores of at least 0.60.
+description: Calculate Morgan/Tanimoto fingerprint similarity for optional library exploration and prefiltering; use MCS coverage for required RBFE eligibility.
 ---
 
-Use `filter` after enumeration and before selecting or preparing compounds for RBFE. Supply the enumeration's `source_action_id` and the explicit RBFE `reference_smiles`. Compare to the ligand that will be the center of the radial RBFE network; do not assume a different enumeration seed is the reference. For a small explicit set, supply `candidates` as `{id, smiles}` records instead of a source action.
+Use `filter` when fingerprint similarity is requested or the user chooses a cheap
+prefilter for a large library. Supply the library's `source_action_id` and explicit
+`reference_smiles`, or a small explicit `candidates` list of `{id, smiles}` records.
+The optional `minimum_similarity` defaults to 0.60 and may range from 0 to 1.
+Scores are compared without rounding. No Tanimoto minimum is required for RBFE.
 
-The default `minimum_similarity` is **0.60**, inclusive. Values are fractions from 0 to 1, not percentages. RBFE requires at least 0.60; use a stricter cutoff when requested, and do not lower it to fill a batch. The operation also supports other cutoffs for non-RBFE similarity analysis. Example:
+The calculation uses RDKit Morgan bit fingerprints: radius 2, 2048 bits, bond
+types and chirality enabled. Tanimoto is shared on-bits divided by the union of
+on-bits. Results retain the reference, fingerprint settings, RDKit version,
+per-candidate scores, and exclusion counts. Different fingerprints, protonation
+states or tautomers can change scores. Canonicalization does not neutralize,
+change tautomers, strip salts or invent stereochemistry. Invalid or disconnected
+candidates are excluded; an invalid reference fails the operation.
 
-```json
-{"source_action_id": "enumerated-library", "reference_smiles": "CC(=O)Oc1ccccc1C(=O)O", "minimum_similarity": 0.60}
-```
+The result is a new `candidate_library` with unchanged candidate IDs and input
+SMILES, inherited constraints, and source provenance. It covers the full recorded
+library, including rows omitted from a UI preview, up to 100,000 candidates
+(1,000 for explicit input). Empty results stay empty; prior exclusions remain in
+their source action.
 
-The calculation uses RDKit Morgan **bit fingerprints**, radius 2 (ECFP4 connectivity), 2048 bits, bond types and chirality enabled. Tanimoto is the number of shared on-bits divided by the number of bits set in either fingerprint. Scores are compared without rounding. Results retain the reference, fingerprint settings, RDKit version, per-candidate scores, and exclusion counts. Different fingerprints, protonation states, or tautomer choices can produce different scores. Structures are canonicalized without neutralizing, changing tautomers, stripping salts, or inventing stereochemistry. Invalid and disconnected structures are excluded explicitly; an invalid reference fails the operation.
+For RBFE, **`mcs-similarity.filter` is the required eligibility check** before
+BayBE selection and Boltz poses. Tanimoto scores cannot establish OpenFE's shared
+heavy-atom core coverage: a 0.72 Tanimoto score can still have only 0.56 MCS
+coverage. Do not require a Tanimoto cutoff unless the user chooses it. When this
+optional prefilter is used, pass its result to MCS and then use the MCS-filtered
+library for all adaptive rounds. Each comparison uses the actual fixed RBFE
+reference. Neither a fingerprint nor an MCS score guarantees a valid simulation.
 
-The result is a new `candidate_library` containing only passing candidates, with unchanged IDs and input SMILES, inherited constraints, and a reference to the original action. Filtering covers the full recorded library, even when the model sees a truncated preview (up to 100,000 recorded candidates; 1,000 explicit candidates). Empty libraries remain empty. Previous enumeration exclusions stay in the source action; this result's exclusions describe this filtering step.
-
-Pass the **filter action ID** as `library_action_id` to BayBE or as `source_action_id` to scoring tools. Filter once before starting optimization and keep that library reference throughout the rounds. For RBFE from SMILES, run Boltz for the selected batch and the reusable reference, then call OpenFE `create_from_boltz` with the completed structure actions and that same reference. For adaptive RBFE, also pass the BayBE `recommendation_action_id`; its objective is `openfe_relative_binding_free_energy` MIN and its measurement sources are completed OpenFE collections. Use OpenFE `create` only when suitable aligned coordinates were already supplied. If none pass, report the counts and request revised enumeration constraints; do not silently restore excluded candidates. A changed RBFE reference requires refiltering and a new optimization rather than mixing reference-relative values.
-
-A score of 0.60 is a screening threshold, not a guarantee of a usable atom mapping or converged free energies. Similarity to the reference does not establish that every candidate pair is mutually similar. OpenFE's radial RBFE submission checks each candidate-reference pair again before queueing; atom mapping, common scaffold, charge/protonation, bound-pose alignment, and simulation quality still require their own checks. Do not impose this RBFE cutoff on ABFE or SepTop.
+A one-candidate reference library may be made with this operation for Boltz
+Platform screening; its self-similarity is one.

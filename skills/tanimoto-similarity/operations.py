@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from sable_runtime.science import resolve_library
-from sable_runtime.similarity import RBFE_MIN_SIMILARITY
+from sable_runtime.similarity import DEFAULT_MIN_SIMILARITY
 
 
 def filter_candidates(inputs, context):
@@ -11,7 +11,7 @@ def filter_candidates(inputs, context):
     candidates = source['candidates'] if source is not None else inputs['candidates']
     result = context.run_worker('compute', {
         'reference_smiles': inputs['reference_smiles'], 'candidates': candidates,
-        'minimum_similarity': inputs.get('minimum_similarity', RBFE_MIN_SIMILARITY),
+        'minimum_similarity': inputs.get('minimum_similarity', DEFAULT_MIN_SIMILARITY),
     })
     # Keep the established constraint contract accepted by downstream ranking.
     # This step's reference and cutoff are recorded separately in `similarity`.

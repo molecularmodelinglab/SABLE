@@ -7,7 +7,7 @@ from collections import Counter
 
 from rdkit import Chem
 
-from sable_runtime.similarity import RBFE_MIN_SIMILARITY, score_candidates
+from sable_runtime.common_core import RBFE_MIN_CORE_FRACTION, score_candidates
 from sable_runtime.science import canonical
 
 
@@ -49,8 +49,9 @@ def _validate_ligands(inputs):
         if similarity['exclusions']:
             excluded = ', '.join(row['candidate_id'] for row in similarity['exclusions'])
             raise ValueError(
-                f'RBFE requires candidate-reference Tanimoto similarity >= {RBFE_MIN_SIMILARITY:.2f}; '
-                f'ineligible candidates: {excluded}. Use tanimoto-similarity.filter before creating the campaign.'
+                f'RBFE requires candidate-reference MCS core coverage >= {RBFE_MIN_CORE_FRACTION:.2f} '
+                f'without breaking rings; ineligible or unassessed candidates: {excluded}. '
+                'Use mcs-similarity.filter before selecting candidates or generating poses.'
             )
         return similarity['similarity']
     return None

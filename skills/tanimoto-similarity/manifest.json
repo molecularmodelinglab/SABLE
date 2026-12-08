@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "tanimoto-similarity",
-  "version": "1.0.1",
-  "description": "Calculate Morgan/Tanimoto similarity to an explicit reference and filter enumerated libraries before RBFE, using a default inclusive 0.60 cutoff.",
+  "version": "1.1.0",
+  "description": "Calculate Morgan/Tanimoto fingerprint similarity for optional chemical exploration or prefiltering; RBFE eligibility uses the separate MCS coverage skill.",
   "operations": [
     {
       "id": "filter",
@@ -54,8 +54,8 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1,
-            "default": 0.60,
-            "description": "Inclusive cutoff on unrounded scores. RBFE requires at least 0.60."
+            "default": 0.6,
+            "description": "Optional inclusive fingerprint cutoff on unrounded scores; does not establish RBFE common-core coverage."
           }
         },
         "required": [

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "openfe",
-  "version": "1.3.0",
-  "description": "Run OpenFE free energies from Boltz structures or owned uploads, and feed validated reference-relative RBFE values back into adaptive BayBE rounds.",
+  "version": "1.4.0",
+  "description": "Run OpenFE free energies from Boltz structures or owned uploads, enforce MCS core coverage for RBFE, and feed validated RBFE values into adaptive BayBE rounds.",
   "operations": [
     {
       "id": "create",
