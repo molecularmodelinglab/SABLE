@@ -45,21 +45,40 @@ def _record(payload, kind='openfe_campaign'):
 def submit_create(payload, context):
     campaign = {'name': payload['campaign_name'], 'protocol': payload['protocol'],
                 'execution': {'repeats': payload['repeats']}}
-    files = [('files', ('protein.pdb', payload['protein_pdb'].encode(), 'chemical/x-pdb'))]
+    predicted = payload.get('coordinate_source') == 'boltz'
+    files = [] if predicted else [('files', ('protein.pdb', payload['protein_pdb'].encode(), 'chemical/x-pdb'))]
     ligands = []
     for index, ligand in enumerate(payload['ligands']):
-        filename = f'ligand_{index}.sdf'
-        files.append(('files', (filename, ligand['sdf'].encode(), 'chemical/x-mdl-sdfile')))
-        ligands.append({'name': ligand['id'], 'smiles': ligand['smiles'], 'path': filename})
+        if predicted:
+            extension = ligand['format']
+            if extension not in {'cif', 'pdb'}:
+                raise ValueError('Unsupported Boltz complex format')
+            filename = f'complex_{index}.{extension}'
+            mime = 'chemical/x-mmcif' if extension == 'cif' else 'chemical/x-pdb'
+            files.append(('files', (filename, ligand['structure_text'].encode(), mime)))
+            ligands.append({'name': ligand['id'], 'smiles': ligand['smiles'],
+                            'structure': filename, 'selector': ligand['selector']})
+        else:
+            filename = f'ligand_{index}.sdf'
+            files.append(('files', (filename, ligand['sdf'].encode(), 'chemical/x-mdl-sdfile')))
+            ligands.append({'name': ligand['id'], 'smiles': ligand['smiles'], 'path': filename})
     if sum(len(item[1][1]) for item in files) > 3_000_000:
         raise ValueError('OpenFE coordinate upload exceeds package limit')
     if payload['protocol'] == 'abfe':
-        campaign['complexes'] = [{'name': ligand['name'], 'protein': {'path': 'protein.pdb'},
-                                 'ligand': ligand} for ligand in ligands]
+        if predicted:
+            campaign['complexes'] = [{'name': ligand['name'], 'structure': ligand['structure'],
+                'protein': {'chains': source['protein_chains']},
+                'ligand': {key: ligand[key] for key in ('name', 'smiles', 'selector')},
+                'extra_ligand_copies': 'drop'} for ligand, source in zip(ligands, payload['ligands'])]
+        else:
+            campaign['complexes'] = [{'name': ligand['name'], 'protein': {'path': 'protein.pdb'},
+                                     'ligand': ligand} for ligand in ligands]
         campaign['neutralize_ligands'] = False
     else:
-        campaign.update(protein={'path': 'protein.pdb'}, ligands=ligands,
-                        reference=payload['reference'], alignment={'pose': 'keep'},
+        reference = next(row for row in payload['ligands'] if row['id'] == payload['reference'])
+        protein = {'chains': reference['protein_chains']} if predicted else {'path': 'protein.pdb'}
+        campaign.update(protein=protein, ligands=ligands,
+                        reference=payload['reference'], alignment={'pose': 'mcs' if predicted else 'keep'},
                         network={'method': 'radial', 'central_ligand': payload['reference']})
     response = _request(context, 'POST', '/campaigns/upload',
                         data={'campaign': json.dumps(campaign)}, files=files)

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "openfe",
-  "version": "1.1.0",
-  "description": "Owned OpenFE campaigns with explicit phase jobs and scientifically typed collection.",
+  "version": "1.2.0",
+  "description": "Run OpenFE free energies from recorded Boltz complex structures or owned PDB/SDF inputs, with RBFE similarity screening and explicit preparation phases.",
   "operations": [
     {
       "id": "create",
@@ -69,6 +69,113 @@
           "protein_artifact_id",
           "ligands",
           "repeats"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "remote_job"
+          },
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "kind",
+          "job_id",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "create_from_boltz",
+      "handler": "create_from_boltz",
+      "budget_units": 1,
+      "description": "Create an OpenFE campaign from completed Boltz prediction/screen action references. Uses retained owned complex artifacts; no PDB/SDF uploads are needed. Include the reference and selected candidates.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "protocol": {
+            "enum": [
+              "abfe",
+              "rbfe",
+              "septop"
+            ]
+          },
+          "source_action_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 33,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "Completed Boltz actions from this campaign, including the reference prediction and the selected batch."
+          },
+          "candidate_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            },
+            "description": "Optional selection from the recorded structures. Include the reference ID for RBFE/SepTop. Omit to use all returned molecules (maximum 32)."
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          },
+          "repeats": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 3,
+            "description": "Independent repeats; defaults to the service convention of 3 when unspecified."
+          }
+        },
+        "required": [
+          "protocol",
+          "source_action_ids"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "protocol": {
+                  "enum": [
+                    "rbfe",
+                    "septop"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "reference"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "reference"
+                ]
+              }
+            }
+          }
         ]
       },
       "output_schema": {
@@ -693,7 +800,8 @@
   "requirements": {
     "modules": [
       "httpx",
-      "rdkit"
+      "rdkit",
+      "gemmi"
     ],
     "services": [
       "openfe"

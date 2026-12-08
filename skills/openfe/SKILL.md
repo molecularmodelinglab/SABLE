@@ -1,40 +1,88 @@
 ---
 name: openfe
-description: Create owned OpenFE campaigns from uploaded coordinate artifacts, explicitly sequence preparation and execution, and collect absolute or reference-relative free energies.
+description: Run OpenFE free energies from recorded Boltz complex structures or owned coordinate uploads, with explicit preparation and execution phases.
 ---
 
 Use the configured `openfe` origin and optional service credential reference.
-Never supply arbitrary provider campaign names. `create` derives the name from
-the owned campaign/action and resolves `protein_artifact_id` (PDB) and each ligand's
-`artifact_id` (SDF) through `context.read_artifact`. Request uploaded artifacts;
-never ask the model to reconstruct coordinates. Provide unique ligand IDs, correct
-SMILES, protocol and repeat count. Network protocols additionally require a
-reference ligand ID from that same list.
+The normal route from SMILES is **Boltz structure prediction, then OpenFE**.
+Load the available Boltz skill and reuse suitable completed predictions first.
+If bound structures are absent, resolve the target sequence through `uniprot`
+when needed and run Boltz for the seed/reference and the selected candidate batch,
+using the same protein sequences and chain assignments (for example, QPRT as
+chain A). Wait for completed results with retained `structure` artifacts.
+Do not ask for a receptor PDB and aligned ligand SDF uploads before checking this
+route, and do not claim that the installed workflow cannot generate poses.
+
+For self-hosted Boltz, use `predict` for the reference and `screen` for a recorded
+candidate batch. For Platform, `screen` the batch; obtain a separate reference
+screen using a one-candidate library (the `tanimoto-similarity.filter` operation
+can create that library from an explicit `{id, smiles}` reference record).
+Only predict the requested batch plus a reusable reference, not the whole
+filtered library by default. Preserve candidate IDs. A requested OpenFE workflow
+includes its necessary Boltz structure preparation; respect the selected provider
+and available budget.
+
+Call `create_from_boltz` with completed `source_action_ids`, protocol, and the
+reference ID for RBFE/SepTop. Optionally select `candidate_ids` from those actions;
+include the reference. For example:
+
+```json
+{"protocol": "rbfe", "source_action_ids": ["reference-prediction", "batch-1-predictions"], "reference": "seed", "candidate_ids": ["seed", "mol-a", "mol-b", "mol-c"]}
+```
+
+The operation reads owned PDB/mmCIF complex artifacts directly, retains provenance,
+and selects their protein chains and single ligand. It rejects incomplete results,
+missing structures, mixed target scopes, ambiguous components, and mismatched
+ligand atom inventories. OpenFE preparation extracts components, assigns chemistry
+from the recorded SMILES, and validates the pose. For RBFE/SepTop, the reference
+complex defines the protein and bound coordinate frame; non-reference ligands use
+OpenFE's `mcs` pose placement into that frame. Independently predicted complexes
+are not assumed to be pre-aligned. ABFE keeps each complex's own frame.
+
+Use three repeats when the user has not specified a count (the
+`create_from_boltz` default); preserve an explicit count within 1–20. Boltz scores
+are not free energies and must not replace OpenFE's requested objective. Pose
+generation does not add an RBFE objective to BayBE: check the optimizer's loaded
+contract separately, preserve requested adaptive rounds, and explain that specific
+gap if unsupported. Do not silently replace adaptive RBFE with a fixed panel or
+Boltz-score optimization.
+
+`create` remains available for user-provided aligned `protein_artifact_id` (PDB)
+and ligand `artifact_id` (SDF) inputs. Request replacement coordinates only when
+Boltz is unavailable, a completed result lacks a usable structure, or automatic
+selection cannot resolve the complex. Inspect `structure_status` and explain the
+specific missing item; do not automatically repeat a paid prediction. Never ask
+the model to reconstruct coordinates. Both creation operations derive provider
+campaign names from the owned campaign/action. Supply unique ligand IDs and an
+explicit reference from the same selected set for network protocols.
 
 For **RBFE**, load `tanimoto-similarity` and filter the enumerated library against
 the explicit reference ligand before candidate selection or coordinate preparation.
 Retain only candidates with Morgan/Tanimoto similarity **>= 0.60** (radius 2,
 2048 bits, chirality and bond types enabled). Use the filter action's candidate
-IDs and the same reference throughout. `create` independently rechecks every
+IDs and the same reference throughout. Both creation operations recheck every
 candidate-reference pair and rejects the entire request before queueing if any
 candidate is invalid or below 0.60. It does not silently remove ligands. This
 screening threshold does not guarantee a valid atom mapping or replace pose and
 quality checks. ABFE and SepTop do not apply this RBFE cutoff.
 
-Coordinates must already be in one bound coordinate frame. Each SDF represents
+For the separate PDB/SDF `create` route, coordinates must already be in one bound
+coordinate frame. Each SDF represents
 one ligand, and the PDB represents the intended protein without unresolved extra
 components. Before queueing, RDKit requires exactly one readable molecule, finite
 3D coordinates, and canonical graph/ stereochemistry agreement with the declared
 SMILES after removing explicit hydrogens. PDB input must contain ATOM or HETATM
 records; full protein format validation is delegated to the service. These checks
-cannot establish that a pose is correctly bound or aligned. The package does not
-generate poses, choose protonation states, remove
-cofactors, or resolve ambiguous multi-ligand files. Upload is limited to 32 ligands
+cannot establish that a pose is correctly bound or aligned. Boltz prediction and
+OpenFE preparation provide the automatic pose route described above. Neither
+route silently chooses ligand protonation states or resolves ambiguous cofactors
+or multi-ligand files. Upload is limited to 32 ligands (including the reference)
 and 3 MB total coordinate text. These are a narrow subset of the hosted API:
-advanced settings, cofactor specifications, relaxation controls, selectors, custom
+advanced settings, cofactor specifications, relaxation controls, custom selectors, custom
 networks and execution-profile selection are unsupported. The service chooses its
-default execution profile. Network input preserves supplied poses (`keep`) with a
-radial reference network; ABFE disables ligand neutralization.
+default execution profile. Separate PDB/SDF network input preserves supplied poses
+(`keep`); Boltz complex input uses `mcs` for candidates. Both use a radial reference
+network; ABFE disables ligand neutralization.
 
 After create finishes, call `advance` with the previous completed action ID and
 `stage: prep`, then `plan`, then `submit`. Each is a new durable job with one POST;
