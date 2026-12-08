@@ -70,7 +70,7 @@ def test_job_resume_uses_pinned_credential_after_selection_changes(runtime, tmp_
         assert 'private-key' not in json.dumps(row)
     store.revoked = True
     r.clock[0] += 2
-    with pytest.raises(JobConflict, match='credential'): resumed.drive('campaign', job, 'alice', cancel=True)
+    with pytest.raises(JobConflict, match='saved credential.*account'): resumed.drive('campaign', job, 'alice', cancel=True)
     assert len(seen) == 1
     assert 'private-key' not in json.dumps(r.ledger.events('campaign', 'alice'))
 
@@ -209,19 +209,25 @@ def test_reconciliation_checks_pinned_key_after_account_selection_changes(runtim
         r.jobs.reconcile('campaign',job,'alice','job-a')
 
 
-def test_sdk_does_not_read_error_bodies(monkeypatch):
-    remote=module('boltz-platform'); calls=[]; reads=[]
+def test_sdk_bounds_error_bodies_before_sdk_error_handling(monkeypatch):
+    from sable_runtime.diagnostics import capture_error
+    remote=module('boltz-platform'); calls=[]; reads=[]; closed=[]
     class Body(httpx.SyncByteStream):
         def __iter__(self):
-            reads.append(True)
-            raise AssertionError('Error bodies must not be consumed')
-            yield b''
+            for index in range(3):
+                reads.append(index)
+                yield b'x' * 20000
+        def close(self):
+            closed.append(True)
     def respond(self,request):
         calls.append(request)
         return httpx.Response(503,stream=Body())
     monkeypatch.setattr(httpx.HTTPTransport,'handle_request',respond)
-    with pytest.raises(RuntimeError):remote._call(context(),'retrieve','job-a')
-    assert len(calls)==1 and reads == []
+    with pytest.raises(RuntimeError) as error:remote._call(context(),'retrieve','job-a')
+    assert len(calls)==1 and reads == [0,1] and closed
+    diagnostic = capture_error(error.value, phase='poll', secrets=(context().secret,))
+    assert diagnostic['http_status'] == 503
+    assert diagnostic['details']['response_truncated'] is True
 
 
 def test_boltz_requires_explicit_selection_and_current_access(monkeypatch):

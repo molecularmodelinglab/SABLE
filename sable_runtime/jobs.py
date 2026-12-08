@@ -141,12 +141,16 @@ class JobManager:
         if pinned and reference is None and callable(getattr(self.credentials, 'requires_pin', None)) and self.credentials.requires_pin(configured):
             raise JobConflict('Job has no pinned saved credential; review its original provider account')
         reference = reference or configured
+        saved = isinstance(reference, str) and (reference.startswith('saved:') or (
+            callable(getattr(self.credentials, 'requires_pin', None)) and self.credentials.requires_pin(reference)))
+        credential_error = ('Remote saved credential is unavailable; check the selected account credential'
+                            if saved else 'Remote deployment credential is unavailable; check the service binding and its environment variable')
         try:
             secret = self.credentials(owner, reference) if reference and self.credentials else None
         except Exception:
-            raise JobConflict('Remote credential is unavailable; check the saved account credential') from None
+            raise JobConflict(credential_error) from None
         if reference and (not isinstance(secret, SecretStr) or not secret.get_secret_value()):
-            raise JobConflict('Remote credential is unavailable')
+            raise JobConflict(credential_error)
         artifacts = self.artifacts
         def write_artifact(name, content):
             from hashlib import sha256
