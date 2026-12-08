@@ -4,6 +4,7 @@ from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 from uuid import uuid4
+import json
 import os
 
 import pytest
@@ -136,7 +137,8 @@ def test_campaign_roundtrip_and_owner_isolation(storage):
         assert db.execute('SELECT count(*) FROM campaign_artifacts').fetchone()[0] == 0
 
 
-def test_permanent_campaign_deletion(storage):
+@pytest.mark.parametrize('job_status', [None, 'queued', 'running', 'unknown', 'timed_out'])
+def test_permanent_campaign_deletion(storage, job_status):
     ledger, alice, bob = storage
     campaigns = service(ledger)
     campaign = campaigns.create(alice, 'Remove these results')['id']
@@ -148,6 +150,16 @@ def test_permanent_campaign_deletion(storage):
     ])
     campaigns.advance(campaign, alice, model)
     campaigns.advance(campaign, alice, model)
+    if job_status:
+        campaigns.execution(campaign, alice, 'running')
+        with ledger.connect() as db:
+            state = json.loads(db.execute('SELECT state FROM agent_campaigns WHERE id=?', (campaign,)).fetchone()[0])
+            state['status'] = 'waiting_jobs'
+            db.execute('UPDATE agent_campaigns SET state=?,busy=1 WHERE id=?', (json.dumps(state), campaign))
+            db.execute('''INSERT INTO remote_jobs
+                (id,campaign,action,skill_id,version,digest,name,payload,binding,status,created,updated,deadline,next_poll)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                ('job', campaign, 'turn-2', 'example', '1', 'digest', 'job', '{}', 'binding', job_status, 0, 0, 0, 0))
     with pytest.raises(PermissionError):
         campaigns.delete(campaign, bob)
     campaigns.delete(campaign, alice)

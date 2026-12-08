@@ -31,8 +31,12 @@ class CampaignRunner:
                 with self.slots.acquire('campaign:'+campaign_id) as campaign_slot:
                     if not campaign_slot:
                         continue
-                    if self._run(campaign_id, owner):
-                        return True
+                    try:
+                        if self._run(campaign_id, owner):
+                            return True
+                    except PermissionError:
+                        # Deleted after selection or while the operation was in flight.
+                        continue
         return False
 
     def _run(self, campaign_id, owner):

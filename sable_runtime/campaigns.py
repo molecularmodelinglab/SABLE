@@ -177,16 +177,14 @@ class CampaignService:
                 'next_cursor':str(page[-1]['position']) if len(rows)>limit else None}
 
     def delete(self, campaign_id, owner):
-        """Permanently remove an owned, idle campaign and its stored records."""
+        """Remove owned records after UI confirmation, regardless of job state.
+
+        This removes future scheduled work; it does not cancel external requests
+        already in flight. Late writes still require the deleted ownership row.
+        """
         with self.ledger.connect() as db:
             db.begin_write()
-            state, busy = self._read(db, campaign_id, owner)
-            mode = db.execute('SELECT execution_mode FROM agent_campaigns WHERE id=?', (campaign_id,)).fetchone()[0]
-            if busy or (mode in {'running','step'} and state['status'] in {'ready', 'waiting_jobs', 'awaiting_user'}):
-                raise CampaignConflict('Pause the campaign and wait for the current operation to finish before deleting it')
-            jobs = db.execute('SELECT status FROM remote_jobs WHERE campaign=?', (campaign_id,)).fetchall()
-            if any(row['status'] in ACTIVE for row in jobs):
-                raise CampaignConflict('Finish or cancel outstanding calculations before deleting this campaign; uncertain submissions must be resolved first')
+            self._read(db, campaign_id, owner)
             for table in ('remote_jobs', 'campaign_artifacts', 'events', 'actions'):
                 db.execute(f'DELETE FROM {table} WHERE campaign=?', (campaign_id,))
             db.execute('DELETE FROM agent_campaigns WHERE id=?', (campaign_id,))

@@ -387,7 +387,11 @@ class JobManager:
                 with self.slots.acquire('campaign:'+row['campaign']) as campaign_slot:
                     if not campaign_slot:
                         continue
-                    outcomes.append(self._drive_due_job(row))
+                    try:
+                        outcomes.append(self._drive_due_job(row))
+                    except PermissionError:
+                        # Campaign deletion also removes jobs; discard late responses.
+                        continue
             if len(outcomes) >= limit:
                 break
         return outcomes
