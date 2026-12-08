@@ -272,6 +272,50 @@ def test_openfe_accepts_explicit_hydrogens_and_specified_stereo():
     ops._validate_ligand(ligand_sdf('C[C@H](O)F'), 'C[C@H](O)F')
 
 
+@pytest.mark.parametrize('smiles', ['c1ccccc1', 'invalid', 'CCO.O'])
+def test_rbfe_rejects_ineligible_candidates_before_artifact_reads_or_submission(smiles):
+    ops = module('openfe', 'operations')
+    read, submit = Mock(), Mock()
+    inputs = {'protocol': 'rbfe', 'reference': 'ref', 'repeats': 3, 'protein_artifact_id': 'protein',
+              'ligands': [{'id': 'ref', 'smiles': 'CCCC(C)C', 'artifact_id': 'ref'},
+                          {'id': 'low', 'smiles': smiles, 'artifact_id': 'low'}]}
+    with pytest.raises(ValueError, match='Tanimoto similarity >= 0.60'):
+        ops.create(inputs, context(read_artifact=read, submit_job=submit))
+    read.assert_not_called()
+    submit.assert_not_called()
+
+
+def test_rbfe_accepts_exactly_sixty_percent_and_records_actual_reference():
+    ops = module('openfe', 'operations')
+    reference, candidate = 'CCCC(C)C', 'CCCCC(C)C'
+    artifacts = {'protein': 'ATOM  fixture', 'ref': ligand_sdf(reference), 'candidate': ligand_sdf(candidate)}
+    queued = Mock(return_value={'kind': 'remote_job', 'job_id': 'fixture', 'status': 'queued'})
+    inputs = {'protocol': 'rbfe', 'reference': 'ref', 'repeats': 3, 'protein_artifact_id': 'protein',
+              'ligands': [{'id': 'ref', 'smiles': reference, 'artifact_id': 'ref'},
+                          {'id': 'candidate', 'smiles': candidate, 'artifact_id': 'candidate'}]}
+    result = ops.create(inputs, context(read_artifact=artifacts.__getitem__, submit_job=queued))
+    assert result['kind'] == 'remote_job'
+    evidence = queued.call_args.args[1]['similarity_filter']
+    assert evidence['reference_smiles'] == reference
+    assert evidence['minimum_similarity'] == .6
+    assert evidence['scores'][0]['similarity'] == .6
+
+
+@pytest.mark.parametrize('protocol', ['abfe', 'septop'])
+def test_rbfe_similarity_cutoff_does_not_restrict_other_protocols(protocol):
+    ops = module('openfe', 'operations')
+    artifacts = {'protein': 'ATOM  fixture', 'ref': ligand_sdf('CCO'), 'candidate': ligand_sdf('c1ccccc1')}
+    queued = Mock(return_value={'kind': 'remote_job', 'job_id': 'fixture', 'status': 'queued'})
+    inputs = {'protocol': protocol, 'repeats': 3, 'protein_artifact_id': 'protein',
+              'ligands': [{'id': 'ref', 'smiles': 'CCO', 'artifact_id': 'ref'},
+                          {'id': 'candidate', 'smiles': 'c1ccccc1', 'artifact_id': 'candidate'}]}
+    if protocol == 'septop':
+        inputs['reference'] = 'ref'
+    ops.create(inputs, context(read_artifact=artifacts.__getitem__, submit_job=queued))
+    assert queued.call_count == 1
+    assert 'similarity_filter' not in queued.call_args.args[1]
+
+
 def test_openfe_artifact_resolution_owned_names_and_explicit_sequence(monkeypatch):
     ops = module('openfe', 'operations')
     queued = []
