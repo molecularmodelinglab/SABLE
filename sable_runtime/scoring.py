@@ -4,6 +4,8 @@ from .science import canonical
 SCORES = {
     'binding_affinity': {'method': 'Boltz self-hosted', 'unit': 'log10(uM)', 'mode': 'MIN'},
     'boltz_optimization_score': {'method': 'Boltz Platform', 'unit': 'provider_score', 'mode': 'MAX'},
+    'openfe_relative_binding_free_energy': {'method': 'OpenFE RBFE', 'unit': 'kcal/mol',
+        'mode': 'MIN', 'source': 'computed', 'calculation_scope': 'openfe-rbfe:'},
 }
 
 
@@ -29,6 +31,9 @@ def prediction_observations(result):
     """Convert trusted, collected provider outputs to comparable observations."""
     if result.get('kind') == 'remote_batch_result':
         return [batch for item in result['results'] for batch in prediction_observations(item)]
+    if result.get('kind') == 'free_energy' and result.get('optimization_context'):
+        from .free_energy import rbfe_observations
+        return rbfe_observations(result)
     if result.get('kind') not in {'boltz_prediction', 'boltz_screen'}:
         return [result]
     platform = result['provider'] == 'platform'

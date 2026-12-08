@@ -79,6 +79,8 @@ def measurements(results, library_id, action_ids, targets):
         recorded = results.get(action_id)
         if not recorded:
             raise ValueError('Missing recorded measurements')
+        if recorded.get('kind') == 'free_energy' and not recorded.get('optimization_context'):
+            raise ValueError('Link OpenFE creation to a BayBE recommendation before using its results for optimization')
         for batch in prediction_observations(recorded):
             if batch.get('library_action_id') != library_id:
                 raise ValueError('Measurements must reference the same recorded library')
@@ -93,17 +95,21 @@ def measurements(results, library_id, action_ids, targets):
                         continue
                     score = SCORES.get(prop)
                     expected_method = score['method'] if score else 'RDKit'
-                    expected_source = 'predicted' if score else 'computed'
+                    expected_source = score.get('source', 'predicted') if score else 'computed'
                     scope = observation.get('protein_scope_id')
                     if observation['method'] != expected_method or observation['source'] != expected_source:
                         raise ValueError('Unsupported measurement method')
                     if score and (not isinstance(scope, str) or not scope.startswith('boltz-target:')):
                         raise ValueError('A protein target scope is required')
+                    calculation = observation.get('calculation_scope_id')
+                    if score and score.get('calculation_scope') and (
+                            not isinstance(calculation, str) or not calculation.startswith(score['calculation_scope'])):
+                        raise ValueError('An RBFE calculation scope is required')
                     if item['unit'] != units[prop] or isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
                         raise ValueError('Invalid measurement unit or value')
-                    signature = (observation['method'], observation['method_version'], observation['source'], item['unit'], scope)
+                    signature = (observation['method'], observation['method_version'], observation['source'], item['unit'], calculation, scope)
                     if prop in provenance and provenance[prop] != signature:
-                        raise ValueError('Cannot combine versions, methods, units or protein targets within an optimization campaign')
+                        raise ValueError('Cannot combine versions, methods, units, calculation settings or protein targets within an optimization campaign')
                     provenance[prop] = signature
                     if prop in row and row[prop] != value:
                         raise ValueError('Conflicting repeated measurements')
@@ -126,7 +132,7 @@ def validate_targets(targets, strategy):
         if target['name'] not in DESCRIPTORS and target['name'] not in SCORES:
             raise ValueError('Unsupported objective')
         if target['name'] in SCORES and target['mode'] != SCORES[target['name']]['mode']:
-            raise ValueError('Use the provider-defined optimization direction for predicted scores')
+            raise ValueError('Use the declared optimization direction for this objective')
         bounds = target.get('bounds')
         if bounds is not None and (len(bounds) != 2 or bounds[0] >= bounds[1]):
             raise ValueError('Target bounds must increase')
