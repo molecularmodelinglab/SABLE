@@ -109,7 +109,6 @@ zstandard==0.24.0
 alembic==1.17.1
 asyncpg==0.30.0
 redis==7.1.0
-passlib==1.7.4
 bcrypt==5.1.0
 python-jose[cryptography]==3.5.0
 python-multipart==0.0.20
