@@ -17,6 +17,11 @@ A typical campaign is:
    for all subsequent selection and scoring. Preserve candidate IDs when preparing
    OpenFE artifacts. If none pass, report the exclusions and revise enumeration
    constraints with the user; do not relax the RBFE minimum to fill a batch.
+   Run Boltz for the seed/reference and each selected RBFE batch using the same
+   protein sequences and chain IDs, then pass completed prediction/screen action
+   references to OpenFE `create_from_boltz`. Reuse the reference structure across
+   batches. OpenFE extracts the components and places candidates into the
+   reference frame; do not request separate aligned PDB/SDF uploads first.
 3. Ask BayBE for a small initial batch with no measurements; evaluate that recommendation using the selected scoring skill's `source_action_id` input (RDKit for descriptors, Boltz for binding predictions).
 4. Repeat recommendation and evaluation using cumulative measurement action references. Let validated observations inform the next batch. Preserve the user's requested round count within installed operation limits and the campaign's remaining tool budget.
 5. Call the BayBE `rank` operation with all measurement action references, then cite its resulting action in `finish.evidence`. Report best values or the Pareto front, failures, exclusions, actual evaluations, constraints, and the difference between computational descriptors and experimental evidence. A prose ranking alone does not produce the structured report needed by the UI.
@@ -44,8 +49,12 @@ campaign authorizes these normal evaluation steps: do not ask whether to score
 candidates individually when the batch operation exists. Ask only for genuinely
 missing context, credentials, unavailable capabilities, or consequential choices.
 Do not replace binding objectives with QED/logP. Explicit OpenFE/free-energy
-requests require the appropriate OpenFE contract and inputs; do not substitute
-Boltz scores for binding free energies.
+requests require the appropriate OpenFE contract. Use Boltz to supply predicted
+complex structures for OpenFE, then use OpenFE to calculate free energies; do not
+substitute Boltz scores for binding free energies. A missing BayBE free-energy
+objective is a separate optimizer limitation, not a lack of pose generation.
+Preserve the requested adaptive rounds and batch size; explain that limitation
+without silently changing an adaptive RBFE request into a fixed panel.
 
 Library breadth is separate from scoring budget. Preserve requested batch size
 and iterations for BayBE; do not use their product as the HEALER library cap.
