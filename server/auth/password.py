@@ -2,10 +2,19 @@
 
 import re
 from typing import Tuple
-from passlib.context import CryptContext
+
+import bcrypt
 
 # Configure bcrypt with cost factor 12 (good balance of security and performance)
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__rounds=12)
+BCRYPT_ROUNDS = 12
+BCRYPT_MAX_PASSWORD_BYTES = 72
+
+
+def _encode_password(password: str) -> bytes:
+    """Encode passwords consistently and retain Passlib's rejection of nulls."""
+    if "\x00" in password:
+        raise ValueError("Password must not contain null characters")
+    return password.encode("utf-8")
 
 
 def hash_password(password: str) -> str:
@@ -23,7 +32,10 @@ def hash_password(password: str) -> str:
         >>> print(hashed[:7])
         $2b$12$
     """
-    return pwd_context.hash(password)
+    password_bytes = _encode_password(password)
+    if len(password_bytes) > BCRYPT_MAX_PASSWORD_BYTES:
+        raise ValueError("Password must be at most 72 bytes when encoded as UTF-8")
+    return bcrypt.hashpw(password_bytes, bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode("ascii")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -44,9 +56,14 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         >>> verify_password("WrongPassword", hashed)
         False
     """
+    if not isinstance(plain_password, str) or not isinstance(hashed_password, str):
+        return False
     try:
-        return pwd_context.verify(plain_password, hashed_password)
-    except Exception:
+        # Passlib silently truncated legacy passwords at 72 UTF-8 bytes. Keep
+        # those accounts usable even though bcrypt 5 rejects longer inputs.
+        password_bytes = _encode_password(plain_password)[:BCRYPT_MAX_PASSWORD_BYTES]
+        return bcrypt.checkpw(password_bytes, hashed_password.encode("ascii"))
+    except ValueError:
         return False
 
 
@@ -56,6 +73,8 @@ def validate_password_strength(password: str) -> Tuple[bool, str]:
 
     Requirements:
     - Minimum 8 characters
+    - Maximum 72 bytes when encoded as UTF-8
+    - No null characters
     - At least one uppercase letter
     - At least one lowercase letter
     - At least one digit
@@ -75,6 +94,13 @@ def validate_password_strength(password: str) -> Tuple[bool, str]:
     """
     if len(password) < 8:
         return (False, "Password must be at least 8 characters long")
+
+    try:
+        password_bytes = _encode_password(password)
+    except ValueError as exc:
+        return (False, str(exc))
+    if len(password_bytes) > BCRYPT_MAX_PASSWORD_BYTES:
+        return (False, "Password must be at most 72 bytes when encoded as UTF-8")
 
     if not re.search(r"[A-Z]", password):
         return (False, "Password must contain at least one uppercase letter")
