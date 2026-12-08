@@ -189,6 +189,10 @@ def create_from_boltz(inputs, context):
         ligand.update(selection, structure_text=content)
         payload['structure_sources'].append({'candidate_id': ligand['id'], 'action_id': action_id,
             'artifact_id': artifact['id'], 'provider': provider})
+    if 'recommendation_action_id' in inputs:
+        from sable_runtime.free_energy import bind_recommendation
+        payload['optimization_context'] = bind_recommendation(
+            context.results, inputs['recommendation_action_id'], payload, context.service.endpoint)
     payload['origin_action_id'] = context.action_id
     payload['campaign_name'] = _name(context.campaign_id, context.action_id)
     return context.submit_job('create', payload)
@@ -204,8 +208,11 @@ def _previous(inputs, context):
         raise ValueError('An owned OpenFE campaign result is required')
     if previous['campaign_name'] != _name(context.campaign_id, previous['origin_action_id']):
         raise ValueError('OpenFE campaign does not belong to this campaign')
-    return {key: previous[key] for key in (
+    payload = {key: previous[key] for key in (
         'campaign_name', 'origin_action_id', 'protocol', 'ligands', 'reference', 'repeats', 'stage')}
+    if 'optimization_context' in previous:
+        payload['optimization_context'] = previous['optimization_context']
+    return payload
 
 
 def advance(inputs, context):

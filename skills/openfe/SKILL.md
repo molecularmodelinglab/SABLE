@@ -27,7 +27,7 @@ reference ID for RBFE/SepTop. Optionally select `candidate_ids` from those actio
 include the reference. For example:
 
 ```json
-{"protocol": "rbfe", "source_action_ids": ["reference-prediction", "batch-1-predictions"], "reference": "seed", "candidate_ids": ["seed", "mol-a", "mol-b", "mol-c"]}
+{"protocol": "rbfe", "source_action_ids": ["reference-prediction", "batch-1-predictions"], "reference": "seed", "candidate_ids": ["seed", "mol-a", "mol-b", "mol-c"], "recommendation_action_id": "recommend-1"}
 ```
 
 The operation reads owned PDB/mmCIF complex artifacts directly, retains provenance,
@@ -41,11 +41,22 @@ are not assumed to be pre-aligned. ABFE keeps each complex's own frame.
 
 Use three repeats when the user has not specified a count (the
 `create_from_boltz` default); preserve an explicit count within 1–20. Boltz scores
-are not free energies and must not replace OpenFE's requested objective. Pose
-generation does not add an RBFE objective to BayBE: check the optimizer's loaded
-contract separately, preserve requested adaptive rounds, and explain that specific
-gap if unsupported. Do not silently replace adaptive RBFE with a fixed panel or
-Boltz-score optimization.
+are not free energies and must not replace OpenFE's requested objective.
+BayBE supports adaptive RBFE through `openfe_relative_binding_free_energy` in
+`MIN` mode. For this workflow, set `recommendation_action_id` to the recorded
+BayBE batch; the selected ligands must exactly match that recommendation plus a
+separate reference. Omit that input for a standalone OpenFE panel. Only RBFE via
+this linked Boltz route supports adaptive feedback. Preserve requested adaptive
+rounds; do not replace them with a fixed panel or Boltz-score optimization.
+
+The linked workflow retains library/candidate identity and calculation scope
+through every phase. Reuse the exact reference artifact and keep protein target,
+reference chemistry/ID, service, repeats, and settings fixed across batches.
+The service's full defaults and version are not reported, so keep the deployment
+and its defaults stable too. After collection, give the completed collect action
+ID to BayBE as a measurement reference. Its validated reference-relative means
+train the next recommendation; the reference itself is excluded from training.
+Use cumulative collection references for subsequent recommendations and ranking.
 
 `create` remains available for user-provided aligned `protein_artifact_id` (PDB)
 and ligand `artifact_id` (SDF) inputs. Request replacement coordinates only when
@@ -61,7 +72,7 @@ the explicit reference ligand before candidate selection or coordinate preparati
 Retain only candidates with Morgan/Tanimoto similarity **>= 0.60** (radius 2,
 2048 bits, chirality and bond types enabled). Use the filter action's candidate
 IDs and the same reference throughout. Both creation operations recheck every
-candidate-reference pair and rejects the entire request before queueing if any
+candidate-reference pair and reject the entire request before queueing if any
 candidate is invalid or below 0.60. It does not silently remove ligands. This
 screening threshold does not guarantee a valid atom mapping or replace pose and
 quality checks. ABFE and SepTop do not apply this RBFE cutoff.
@@ -113,6 +124,9 @@ partial results only when a valid reference and candidate remain.
 Failed quality checks are rejected with structured diagnostics by default. An
 explicit `allow_failed_quality: true` permits flagged values and retains warnings;
 it never bypasses execution/repeat/numeric/identity validation.
+Flagged collections remain ineligible for adaptive BayBE training. Partial
+collections preserve valid values, but the next BayBE round requires valid
+observations for every previously recommended candidate.
 
 Request bounds: create one POST; advance one status GET plus one POST; stage/create
 poll one status GET; collect submit one status GET; collect poll at most three GETs.

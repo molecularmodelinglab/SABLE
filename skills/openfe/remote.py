@@ -6,6 +6,7 @@ import time
 
 import httpx
 from sable_runtime.diagnostics import failed_job, http_error
+from sable_runtime.free_energy import validate_service
 
 
 def _request(context, method, path, **kwargs):
@@ -38,11 +39,16 @@ def _path(payload):
 
 
 def _record(payload, kind='openfe_campaign'):
-    return {'kind': kind, **{key: payload[key] for key in (
+    record = {'kind': kind, **{key: payload[key] for key in (
         'campaign_name', 'origin_action_id', 'protocol', 'ligands', 'reference', 'repeats', 'stage')}}
+    if 'optimization_context' in payload:
+        record['optimization_context'] = payload['optimization_context']
+    return record
 
 
 def submit_create(payload, context):
+    if payload.get('optimization_context'):
+        validate_service(payload, context.service.endpoint)
     campaign = {'name': payload['campaign_name'], 'protocol': payload['protocol'],
                 'execution': {'repeats': payload['repeats']}}
     predicted = payload.get('coordinate_source') == 'boltz'
@@ -99,6 +105,8 @@ def poll_create(remote_id, payload, context):
 
 
 def _summary(payload, context):
+    if payload.get('optimization_context'):
+        validate_service(payload, context.service.endpoint)
     summary = _request(context, 'GET', _path(payload))
     if summary.get('name') != payload['campaign_name'] or summary.get('protocol') != payload['protocol']:
         raise ValueError('OpenFE campaign identity or protocol mismatch')
@@ -204,6 +212,8 @@ def poll_collect(remote_id, payload, context):
     base = {'kind': 'free_energy', 'campaign_name': payload['campaign_name'],
             'protocol': payload['protocol'], 'units': 'kcal/mol',
             'reference': payload['reference'], 'failed_runs': failed}
+    if 'optimization_context' in payload:
+        base['optimization_context'] = payload['optimization_context']
     if payload['protocol'] == 'abfe':
         indexed = _index(data, 'ligand')
         if set(indexed) - set(payload['ligands']):
