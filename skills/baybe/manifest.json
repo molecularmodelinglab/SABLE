@@ -441,7 +441,7 @@
     "compute": {
       "file": "worker.py",
       "handler": "run",
-      "timeout_seconds": 120,
+      "timeout_seconds": 7200,
       "environment": []
     }
   },
