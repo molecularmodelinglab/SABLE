@@ -2770,3 +2770,16 @@ button.secondary:hover:not(:disabled) {
   vertical-align: top;
 }
 .campaign-data-table--properties .results-table td:nth-child(2) { overflow-wrap: anywhere; }
+
+/* Reusable compound libraries in the campaign composer. */
+.compound-libraries { border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.compound-libraries > summary { cursor: pointer; font-weight: 600; }
+.compound-libraries label { display: block; margin: 10px 0; }
+.compound-libraries input[type="checkbox"], .library-browser input[type="checkbox"] { width: auto; margin-right: 6px; }
+.compound-libraries li { padding: 10px 0; overflow-wrap: anywhere; }
+.compound-libraries li button { margin: 4px; }
+.library-table-scroll { max-width: 100%; overflow: auto; max-height: 420px; margin: 10px 0; }
+.library-table-scroll table { width: 100%; border-collapse: collapse; }
+.library-table-scroll td, .library-table-scroll th { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid #cbd5e1; overflow-wrap: anywhere; }
+.library-table-scroll code { white-space: normal; }
+.library-table-scroll pre { white-space: pre-wrap; max-width: 40rem; }

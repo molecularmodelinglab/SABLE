@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { API_BASE, getAccessToken } from '../api'
 import { useAuthProfile } from '../hooks/useAuthProfile'
 import { StructureViewer } from '../components/StructureViewer'
 import { CampaignResult } from '../components/campaign/CampaignResult'
 import { present, readable } from '../components/campaign/presentation'
+import { CompoundLibraries, LibrarySelection } from '../components/campaign/CompoundLibraries'
 
 type ScientificResult = { observations?: unknown; kind?: string; candidates?: { id: string; smiles: string }[]; round?: number; stop_reason?: string | null; evaluated_candidates?: number; library_size?: number; constraints?: unknown; exclusions?: unknown[]; rankings?: { molecule_id: string; smiles: string; objective_values: Record<string, number>; rank: number | null; pareto_front: number | null }[]; [key: string]: unknown }
 type JobStatus = 'queued' | 'submitting' | 'unknown' | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled' | 'timed_out' | 'cancelling'
@@ -57,6 +58,11 @@ export function CampaignsPage() {
   const [traceSearch, setTraceSearch] = useState('')
   const [fullEvent, setFullEvent] = useState<Event | null>(null)
   const [prompt, setPrompt] = useState('')
+  const [librarySelection, setLibrarySelection] = useState<LibrarySelection>({})
+  const [libraryValid, setLibraryValid] = useState(true)
+  const selectLibrary = useCallback((selection: LibrarySelection, valid: boolean) => {
+    setLibrarySelection(selection); setLibraryValid(valid)
+  }, [])
   const [reply, setReply] = useState('')
   const [showDetails, setShowDetails] = useState(false)
   const [working, setWorking] = useState(false)
@@ -77,7 +83,7 @@ export function CampaignsPage() {
   const [remoteIds, setRemoteIds] = useState<Record<string, string>>({})
   const requestBusy = useRef(false)
   const controlsBusy = working || jobWorking
-  const canStartCampaign = !controlsBusy && !!capabilities?.some(capability => capability.available)
+  const canStartCampaign = !controlsBusy && libraryValid && !!capabilities?.some(capability => capability.available)
   const canUpload = !!campaign && !campaign.busy && (campaign.execution_mode !== 'running' || campaign.status === 'awaiting_user') && ['ready', 'awaiting_user', 'waiting', 'waiting_jobs'].includes(campaign.status)
   const conversationEnd = useRef<HTMLDivElement | null>(null)
   useEffect(() => { if (followConversation.current) conversationEnd.current?.scrollIntoView({ block: 'nearest' }) }, [campaign?.history?.length, campaign?.question, campaign?.report, structurePreview?.name])
@@ -393,11 +399,12 @@ export function CampaignsPage() {
           {error && <p role="alert">{error}</p>}
           {capabilityError && <p role="alert">{capabilityError}</p>}
           {!campaign && <p className="workspace-muted">{capabilities === null ? capabilityError ? 'Capabilities unavailable' : 'Loading capabilities…' : capabilities.some(item => item.available) ? 'Start with a goal, or add files before SABLE begins.' : 'No capabilities are available in this deployment.'}</p>}
-          {!campaign ? <form onSubmit={e => { e.preventDefault(); if (!canStartCampaign || !prompt.trim()) return; perform(async () => run(await request<Campaign>('', { message: prompt.trim() }))) }}>
+          {!campaign ? <form onSubmit={e => { e.preventDefault(); if (!canStartCampaign || !prompt.trim()) return; perform(async () => run(await request<Campaign>('', { message: prompt.trim(), ...librarySelection }))) }}>
+            <CompoundLibraries disabled={controlsBusy} onChange={selectLibrary} />
             <label htmlFor="agent-prompt">Your research goal</label>
             <textarea id="agent-prompt" value={prompt} onChange={e => setPrompt(e.target.value)} required maxLength={10000} rows={3} placeholder="What do you want to discover? Include structures, data, or constraints if you have them." disabled={controlsBusy} />
             <div className="workspace-composer-actions"><button disabled={!canStartCampaign || !prompt.trim()} type="button" onClick={() => perform(async () => {
-              const next = await request<Campaign>('', { message: prompt.trim() }); setCampaign(next); setShowDetails(true); rememberCampaign(next)
+              const next = await request<Campaign>('', { message: prompt.trim(), ...librarySelection }); setCampaign(next); setShowDetails(true); rememberCampaign(next)
             })}>Add files first</button><button className="primary" disabled={!canStartCampaign || !prompt.trim()} type="submit">Start campaign</button></div>
           </form> : campaign.question ? <form onSubmit={e => { e.preventDefault(); if (!reply.trim() || controlsBusy) return; perform(async () => { const next = await request<Campaign>(`/${campaign.id}/messages`, { message: reply.trim() }); setReply(''); setCampaign(next); if (next.execution_mode !== 'paused') await run(next) }) }}>
             <label htmlFor="agent-reply">Your reply</label><textarea id="agent-reply" required rows={3} maxLength={10000} value={reply} onChange={e => setReply(e.target.value)} disabled={controlsBusy} placeholder="Add the information SABLE needs…" />

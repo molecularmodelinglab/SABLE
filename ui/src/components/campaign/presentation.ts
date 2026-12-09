@@ -25,6 +25,11 @@ export function present(result: Result): Presentation {
   const blocks: Block[] = []
   let title = 'Recorded result', summary = 'Open the source details for the full recorded output.'
   const candidates = records(result.candidates)
+  if (result.kind === 'candidate_library' && typeof result.pool_id === 'string') {
+    title = typeof result.name === 'string' ? `Imported library · ${result.name}` : 'Imported compound library'
+    summary = `${result.candidate_count} compounds in this campaign's fixed search space, from ${result.source_candidate_count} unique source compounds. No enumeration is required.`
+    if (object(result.provenance) && result.provenance.selection !== 'all') summary += ` Selected by reproducible random sampling (seed ${result.provenance.seed}).`
+  }
   if (Array.isArray(result.candidates)) {
     title = result.kind === 'recommendation' ? `Optimization round ${result.round} · recommended candidates` : 'Generated analogues'
     summary = `${candidates.length} candidates${Array.isArray(result.exclusions) ? ` · ${result.exclusions.length} excluded` : ''}.${result.stop_reason ? ` ${readable(String(result.stop_reason))}.` : ''}`

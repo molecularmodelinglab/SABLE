@@ -5,6 +5,7 @@ import { MoleculeViewer } from '../MoleculeViewer'
 import { ResultsTable } from '../ResultsTable'
 import { DistributionChart } from '../DistributionChart'
 import { Block, csv, object, present, readable, Result } from './presentation'
+import { LibraryBrowser } from './CompoundLibraries'
 
 export function saveFile(name: string, content: string, type = 'application/json') {
   const url = URL.createObjectURL(new Blob([content], { type }))
@@ -70,6 +71,7 @@ export function CampaignResult({ id, result, skill, operation, campaignId }: { c
     {moleculeBlocks.length > 0 && <section><button aria-expanded={molecules} onClick={() => setMolecules(value => !value)}>{molecules ? 'Hide molecules' : `View molecules (${moleculeBlocks.reduce((n, b) => n + b.items.length, 0)})`}</button>{(molecules || moleculeBlocks.reduce((n, b) => n + b.items.length, 0) <= 3) && moleculeBlocks.map((block, index) => <Molecules key={index} block={block} />)}</section>}
     {Array.isArray(result.matches) && result.matches.filter(object).map(match => typeof match.cid === 'number' && Number.isInteger(match.cid) && match.cid > 0 ? <a key={match.cid} href={`https://pubchem.ncbi.nlm.nih.gov/compound/${match.cid}`} target="_blank" rel="noreferrer">PubChem CID {match.cid}</a> : null)}
     {result.source === 'CAS Common Chemistry' && typeof result.cas_rn === 'string' && /^[1-9][0-9]{1,6}-[0-9]{2}-[0-9]$/.test(result.cas_rn) && <a href={`https://commonchemistry.cas.org/detail?cas_rn=${result.cas_rn}`} target="_blank" rel="noreferrer">CAS Common Chemistry record</a>}
+    {result.kind === 'candidate_library' && typeof result.library_id === 'string' && <details><summary>Browse source library</summary><LibraryBrowser libraryId={result.library_id} /></details>}
     <footer className="campaign-result-toolbar"><button onClick={() => saveFile('scientific-result.json', JSON.stringify(result, null, 2))}>Download result</button>{svg && <button onClick={() => saveFile('campaign-figure.svg', svg, 'image/svg+xml')}>Download figure (SVG)</button>}{html && <button onClick={() => saveFile('campaign-figure.html', html, 'text/html')}>Download interactive figure</button>}{png && <a download="campaign-figure.png" href={`data:image/png;base64,${png}`}>Download figure (PNG)</a>}</footer>
     <details><summary>Source and technical details</summary><p>Recorded action: {id}{operation ? ` · ${operation}` : ''}</p><pre>{JSON.stringify(result, (key, value) => ['figure_png_base64', 'figure_svg', 'figure_html'].includes(key) ? '[downloadable figure]' : value, 2)}</pre></details>
   </article>
