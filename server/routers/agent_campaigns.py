@@ -11,12 +11,19 @@ from sable_runtime.agent_model import create_agent_model
 from sable_runtime.ledger import Ledger
 from sable_runtime.registry import SkillRegistry
 from sable_runtime.jobs import JobConflict
+from sable_runtime.libraries import LibraryConflict
 from server.services.campaign_credentials import load_campaign_services as load_services, campaign_preferences, authorize_campaign_skill
 from sable_runtime.skill_store import load_deployment_skills, deployment_revision
 
 
 class CampaignInput(Contract):
     message: str = Field(min_length=1, max_length=10000)
+
+
+class CampaignCreateInput(CampaignInput):
+    library_id: str | None = Field(default=None, pattern=r'^library-[a-f0-9]{32}$')
+    sample_size: int | None = Field(default=None, ge=1, strict=True)
+    sample_seed: int = Field(default=42, ge=0, le=2147483647, strict=True)
 
 
 class BudgetInput(Contract):
@@ -68,12 +75,16 @@ def make_router(user_dependency, service_dependency=configured_service, model_fa
             return function(*args)
         except PermissionError:
             raise HTTPException(404, 'Campaign not found') from None
-        except (CampaignConflict, JobConflict) as exc:
+        except (CampaignConflict, JobConflict, LibraryConflict) as exc:
             raise HTTPException(409, str(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
 
     @router.post('')
-    def create(payload: CampaignInput, user=Depends(user_dependency), service=Depends(service_dependency)):
-        return invoke(service.create, str(user.id), payload.message)
+    def create(payload: CampaignCreateInput, user=Depends(user_dependency), service=Depends(service_dependency)):
+        if payload.sample_size is not None and payload.library_id is None:
+            raise HTTPException(422, 'Select a library before selecting its search space')
+        return invoke(service.create, str(user.id), payload.message, payload.library_id, payload.sample_size, payload.sample_seed)
 
     @router.get('')
     def list_campaigns(before: int | None = Query(default=None, ge=1, le=9223372036854775807), limit: int = Query(default=6, ge=1, le=100),

@@ -11,6 +11,7 @@ from .executor import Executor, ExecutionError
 from .ledger import LedgerError, BudgetExceeded
 from .jobs import JobManager, ACTIVE
 from .artifacts import ArtifactStore
+from .libraries import LibraryStore
 
 
 class CampaignConflict(RuntimeError):
@@ -27,6 +28,7 @@ class CampaignService:
         self.services, self.credentials = dict(services or {}), credentials
         self.jobs = JobManager(ledger, registry, services=self.services, credentials=credentials, allowed=self.allowed, authorize=authorize)
         self.artifacts = ArtifactStore(ledger)
+        self.libraries = LibraryStore(ledger)
         if ledger.postgres:
             return
         with ledger.connect() as db:
@@ -42,19 +44,26 @@ class CampaignService:
                 if name not in columns:
                     db.execute(f'ALTER TABLE agent_campaigns ADD COLUMN {name} {declaration}')
 
-    def create(self, owner, prompt):
+    def create(self, owner, prompt, library_id=None, sample_size=None, sample_seed=42):
         campaign_id = 'campaign-' + uuid4().hex
+        library = self.libraries.pool(library_id, owner, sample_size, sample_seed) if library_id else None
         preferences = self.preferences(owner) if self.preferences else {}
         pins = self.registry.discover(self._visible_skills(owner))
         state = dict(id=campaign_id, status='ready', history=[{'role': 'user', 'content': prompt}],
                      skills=pins, loaded={}, results={}, report=None, question=None,
                      turns=0, max_turns=100, model=None, pending=None, error=None, agent_spec=AGENT_SPEC, preferences=preferences)
+        if library:
+            state['results']['imported-library'] = library
         with self.ledger.connect() as db:
             db.begin_write()
             db.execute('INSERT INTO campaigns(id,owner,max_actions,max_units) VALUES(?,?,?,?)',
                        (campaign_id, owner, 20, 50))
             db.execute("INSERT INTO agent_campaigns(id,state,execution_mode) VALUES(?,?,'draft')", (campaign_id, json.dumps(state)))
             self.ledger.event(db, campaign_id, 'campaign', 'campaign_created', {'prompt': prompt, 'skills': pins})
+            if library:
+                db.execute('INSERT INTO actions(campaign,id,fingerprint,status,result) VALUES(?,?,?,?,?)',
+                           (campaign_id, 'imported-library', library['pool_id'], 'succeeded', json.dumps(library)))
+                self.ledger.event(db, campaign_id, 'imported-library', 'library_attached', library)
         return self.get(campaign_id, owner)
 
     def _read(self, db, campaign_id, owner):
@@ -341,7 +350,7 @@ class CampaignService:
                         skill_id=pin['id'], skill_version=pin['version'], skill_digest=pin['digest'],
                         operation_id=args['operation_id'], inputs=args['inputs'])
         executor = Executor(self.registry, self.ledger, grants={owner: grants}, services=self.services,
-                            credentials=self.credentials, jobs=self.jobs, artifacts=self.artifacts)
+                            credentials=self.credentials, jobs=self.jobs, artifacts=self.artifacts, libraries=self.libraries)
         try:
             result = executor.execute(action, owner=owner)
         except ExecutionError as exc:

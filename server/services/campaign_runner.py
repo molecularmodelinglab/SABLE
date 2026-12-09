@@ -16,6 +16,10 @@ def campaign_loop(stop, lane='all'):
         if os.getenv('SABLE_AGENT_ENABLED') == '1':
             try:
                 service = configured_service()
+                if lane == 'libraries':
+                    service.libraries.drive_one()
+                    stop.wait(1)
+                    continue
                 if lane == 'jobs':
                     for outcome in service.jobs.drive_due(limit=1, requested_only=True):
                         try:
@@ -34,7 +38,8 @@ def main():
     stop = Event()
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
-    counts = {'models':limit('SABLE_MODEL_WORKERS',2,16), 'jobs':limit('SABLE_JOB_WORKERS',2,16)}
+    counts = {'models':limit('SABLE_MODEL_WORKERS',2,16), 'jobs':limit('SABLE_JOB_WORKERS',2,16),
+              'libraries':limit('SABLE_LIBRARY_WORKERS',1,4)}
     threads = [Thread(target=campaign_loop,args=(stop,lane),name=f'campaign-{lane}-{index}')
                for lane,count in counts.items() for index in range(count)]
     for thread in threads:

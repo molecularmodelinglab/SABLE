@@ -49,7 +49,7 @@ def contains_secret(value, secret):
 class Executor:
     def __init__(self, registry, ledger, *, grants: Mapping[str, frozenset],
                  services: Mapping[str, ServiceBinding] | None = None,
-                 credentials: Callable[[str, str], SecretStr] | None = None, jobs=None, artifacts=None):
+                 credentials: Callable[[str, str], SecretStr] | None = None, jobs=None, artifacts=None, libraries=None):
         self.registry = registry
         self.ledger = ledger
         self.grants = {owner: frozenset(allowed) for owner, allowed in grants.items()}
@@ -57,6 +57,7 @@ class Executor:
         self.credentials = credentials
         self.jobs = jobs
         self.artifacts = artifacts
+        self.libraries = libraries
 
     def execute(self, request: Action, *, owner: str):
         # owner and grants come from trusted application authentication, never tool input.
@@ -109,6 +110,10 @@ class Executor:
                 if self.jobs:
                     from .job_results import resolved_job_results
                     results.update(resolved_job_results(self.jobs.list(action.campaign_id, owner)))
+            if any(value.get('pool_id') for value in results.values()):
+                from .libraries import LibraryStore
+                libraries = self.libraries or LibraryStore(self.ledger)
+                results = {key: libraries.hydrate(value, owner) for key, value in results.items()}
             context = ExecutionContext(action.campaign_id, action.action_id, service, secret,
                                        MappingProxyType(results),
                                        lambda name, payload: run_worker(skill, name, payload),
