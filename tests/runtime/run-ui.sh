@@ -8,4 +8,5 @@ exec docker run --rm --network none --tmpfs /tmp \
   --mount "type=bind,src=$runtime_root/tests/runtime/check-campaign-workspace.cjs,dst=/tmp/check-campaign-workspace.cjs,readonly" \
   --mount "type=bind,src=$runtime_root/tests/runtime/check-scientific-results.cjs,dst=/tmp/check-scientific-results.cjs,readonly" \
   --mount "type=bind,src=$runtime_root/tests/runtime/check-historical-runs.cjs,dst=/tmp/check-historical-runs.cjs,readonly" \
-  sable-agent-ui-tests sh -c './node_modules/.bin/tsc --noEmit && npm run build && node /tmp/check-campaign-availability.cjs && node /tmp/check-campaign-workspace.cjs && node /tmp/check-scientific-results.cjs && node /tmp/check-historical-runs.cjs'
+  --mount "type=bind,src=$runtime_root/tests/runtime/check-compound-libraries.cjs,dst=/tmp/check-compound-libraries.cjs,readonly" \
+  sable-agent-ui-tests sh -c './node_modules/.bin/tsc --noEmit && npm run build && node /tmp/check-campaign-availability.cjs && node /tmp/check-campaign-workspace.cjs && node /tmp/check-scientific-results.cjs && node /tmp/check-historical-runs.cjs && node /tmp/check-compound-libraries.cjs'

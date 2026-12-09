@@ -11,6 +11,7 @@ async function view(scenario) {
   let index = 0, pending = [], dirty = false, tree; const posts = [], deletes = [], timers = [], reads = []
   const react = {
     useState(value) { const i = index++; if (!(i in state)) state[i] = value; return [state[i], value => { state[i] = typeof value === 'function' ? value(state[i]) : value; dirty = true }] },
+    useCallback(fn) { index++; return fn },
     useRef(value) { return refs[index++] ||= { current: value } },
     useEffect(fn, deps) { const i = index++; if (!effects[i] || deps.some((v, n) => effects[i][n] !== v)) pending.push(() => { effects[i] = deps; fn() }) },
   }
@@ -20,6 +21,7 @@ async function view(scenario) {
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) }
     if (name === '../hooks/useAuthProfile') return { useAuthProfile: () => ({ data: null }) }
     if (name === '../components/campaign/CampaignResult') return { CampaignResult: 'CampaignResult' }
+    if (name === '../components/campaign/CompoundLibraries') return { CompoundLibraries: 'CompoundLibraries' }
     if (name === '../components/StructureViewer') return { StructureViewer: 'StructureViewer' }
     if (name === '../components/campaign/presentation') return { readable: value => value.replace(/_/g, ' '), present: value => ({ title: 'Molecular properties' }) }
     if (name === '../api') return { API_BASE: '', getAccessToken: () => 'test-token' }

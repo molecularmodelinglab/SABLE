@@ -44,6 +44,33 @@ def service(ledger):
     return CampaignService(ledger, registry, {('dataset-summary', '1.0.0')})
 
 
+def test_imported_libraries_postgres_recovery_ownership_and_user_cascade(storage, tmp_path, monkeypatch):
+    from sable_runtime.libraries import LibraryStore
+    ledger, alice, bob = storage
+    monkeypatch.setenv('SABLE_LIBRARY_DIR', str(tmp_path / 'libraries'))
+    libraries = LibraryStore(ledger)
+    raw = b'SMILES,ID\nCCO,Z1\nOCC,Z2\nCCN,Z3\n'
+    identity = libraries.create(alice, 'Enamine export', 'enamine.csv', len(raw))['id']
+    libraries.upload(identity, alice, 0, raw[:10])
+    libraries.upload(identity, alice, 10, raw[10:])
+    libraries.complete(identity, alice)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: LibraryStore(Ledger.configured()).drive_one(), range(2)))
+    assert outcomes.count(True) == 1
+    saved = LibraryStore(Ledger.configured()).get(identity, alice)
+    assert saved['status'] == 'ready' and saved['candidate_count'] == 2 and saved['duplicate_count'] == 1
+    campaigns = service(ledger)
+    campaign = campaigns.create(alice, 'Optimize the imported library', identity)
+    reference = campaign['results']['imported-library']
+    assert len(libraries.hydrate(reference, alice)['candidates']) == 2
+    with pytest.raises(PermissionError):
+        libraries.hydrate(reference, bob)
+    with ledger.connect() as db:
+        db.execute('DELETE FROM public.users WHERE id=?', (alice,))
+        assert db.execute('SELECT count(*) FROM compound_libraries WHERE id=?', (identity,)).fetchone()[0] == 0
+        assert db.execute('SELECT count(*) FROM library_pools WHERE id=?', (reference['pool_id'],)).fetchone()[0] == 0
+
+
 def test_submission_rejection_diagnostics_persist_without_resubmission(storage, tmp_path, monkeypatch):
     from sable_runtime.diagnostics import DiagnosticError
     ledger, alice, bob = storage
