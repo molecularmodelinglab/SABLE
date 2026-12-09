@@ -3,3 +3,6 @@ jsonschema==4.23.0
 PyYAML==6.0.2
 SQLAlchemy==2.0.43
 psycopg2-binary==2.9.11
+openpyxl==3.1.5
+xlrd==2.0.2
+defusedxml==0.7.1
