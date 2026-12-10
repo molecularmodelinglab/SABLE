@@ -3,6 +3,19 @@ from types import SimpleNamespace
 import importlib.metadata
 from sable_runtime.science import measurements, validate_targets
 from utils.objective_ranking import rank_experimental_results
+from sable_runtime.baybe_engine import DEFAULT_ENCODING, resolve_strategy
+
+
+def with_strategy(inputs, context):
+    """Default new optimizations and preserve the strategy already pinned by a round."""
+    strategy = inputs.get('strategy')
+    if strategy is None:
+        previous = next((r for r in context.results.values()
+                         if r.get('kind') == 'recommendation'
+                         and r.get('library_action_id') == inputs['library_action_id']), None)
+        if previous is not None:
+            strategy = previous['specification']['strategy']
+    return {**inputs, 'strategy': resolve_strategy(inputs['targets'], strategy)}
 
 
 def prepare(inputs, context):
@@ -11,12 +24,16 @@ def prepare(inputs, context):
 
 
 def recommend(inputs, context):
+    inputs = with_strategy(inputs, context)
     library, rows, incomplete = prepare(inputs, context)
     library_id = inputs['library_action_id']
-    specification = {'targets': inputs['targets'], 'strategy': inputs['strategy'], 'max_rounds': inputs['max_rounds']}
     previous = [r for r in context.results.values() if r.get('kind') == 'recommendation' and r.get('library_action_id') == library_id]
-    if any(r['specification'] != specification for r in previous):
-        raise ValueError('Objectives and round budget cannot change within a library optimization')
+    # Older recommendations used ECFP without an explicit encoding field.
+    encoding = inputs.get('encoding', previous[0]['specification'].get('encoding', 'ECFP') if previous else DEFAULT_ENCODING)
+    specification = {'targets': inputs['targets'], 'strategy': inputs['strategy'],
+                     'max_rounds': inputs['max_rounds'], 'encoding': encoding}
+    if any({**r['specification'], 'encoding': r['specification'].get('encoding', 'ECFP')} != specification for r in previous):
+        raise ValueError('Objectives, encoding and round budget cannot change within a library optimization')
     if any(not set(r['measurement_action_ids']) <= set(inputs['measurement_action_ids']) for r in previous):
         raise ValueError('Keep cumulative measurement references across rounds')
     completed_rounds = len([r for r in previous if r['candidates']])
@@ -32,7 +49,7 @@ def recommend(inputs, context):
     if completed_rounds >= inputs['max_rounds'] or not remaining:
         return {**base, 'stop_reason': 'round_budget' if completed_rounds >= inputs['max_rounds'] else 'search_space_exhausted'}
     size = min(inputs['batch_size'], len(remaining))
-    output = context.run_worker('compute', {'targets': inputs['targets'], 'strategy': inputs['strategy'],
+    output = context.run_worker('compute', {'targets': inputs['targets'], 'strategy': inputs['strategy'], 'encoding': encoding,
                              'batch_size': size, 'search_space': {c['id']: c['smiles'] for c in library['candidates']},
                              'measurements': rows, 'seed': inputs.get('seed', 42)})
     ids = output['recommended_ids']
@@ -43,6 +60,7 @@ def recommend(inputs, context):
 
 
 def rank(inputs, context):
+    inputs = with_strategy(inputs, context)
     for result in context.results.values():
         if result.get('kind') == 'recommendation' and result.get('library_action_id') == inputs['library_action_id']:
             if result['specification']['targets'] != inputs['targets'] or result['specification']['strategy'] != inputs['strategy']:

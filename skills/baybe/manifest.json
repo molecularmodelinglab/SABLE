@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "baybe",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Recommend adaptive molecular batches and rank recorded descriptors, target-specific Boltz predictions, or OpenFE reference-relative RBFE measurements.",
   "operations": [
     {
@@ -80,7 +80,8 @@
               "single",
               "pareto",
               "desirability"
-            ]
+            ],
+            "description": "Defaults to single for one target and pareto for multiple targets; subsequent recommendations and ranking inherit the recorded strategy. Desirability must be explicitly selected."
           },
           "batch_size": {
             "type": "integer",
@@ -96,13 +97,20 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "encoding": {
+            "enum": [
+              "MORDRED",
+              "ECFP",
+              "RDKITFINGERPRINT"
+            ],
+            "description": "Molecular representation of the ligand SMILES. Defaults to MORDRED on the first round; subsequent rounds inherit the recorded encoding."
           }
         },
         "required": [
           "library_action_id",
           "measurement_action_ids",
           "targets",
-          "strategy",
           "batch_size",
           "max_rounds"
         ]
@@ -262,14 +270,14 @@
               "single",
               "pareto",
               "desirability"
-            ]
+            ],
+            "description": "Defaults to single for one target and pareto for multiple targets; subsequent recommendations and ranking inherit the recorded strategy. Desirability must be explicitly selected."
           }
         },
         "required": [
           "library_action_id",
           "measurement_action_ids",
-          "targets",
-          "strategy"
+          "targets"
         ]
       },
       "output_schema": {

@@ -9,7 +9,24 @@ Both `batch_size` and `max_rounds` support values from 1 to 100. Recommendation 
 
 Evaluate the returned recommendation by calling the objective-appropriate scoring operation with `source_action_id` equal to the recommendation action ID. All previous recommendations must have complete objective observations before another batch is requested. Keep cumulative measurement references; leaving out earlier batches is rejected. Stop when `stop_reason` is present, the library is exhausted, or the chosen round limit is reached. The final batch may be smaller than the requested size.
 
-Use `single` for one objective, `pareto` for multiple competing objectives, or `desirability` with explicit increasing bounds and positive weights. `MATCH` requires bounds and targets their midpoint. Desirability bounds normalize each objective before combining; they are not hard feasibility constraints. Objectives, strategy and maximum rounds are fixed after the first recommendation for a library. Do not silently change the optimization problem.
+The search space is a discrete set of ligands, represented by one `SubstanceParameter`
+mapping compound IDs to SMILES and encoded with Mordred molecular descriptors by
+default. The optional `encoding` on `recommend` can explicitly select `ECFP` or
+`RDKITFINGERPRINT`. Later rounds inherit the first round's encoding; changing it
+within an optimization is rejected. Scores
+are objective targets, not additional controllable parameters. BayBE recommends
+existing ligand IDs from this library; optimization itself does not enumerate molecules.
+
+Default to `single` for one objective and `pareto` for multiple objectives. Omitting
+`strategy` applies this default on the first recommendation; later recommendations
+and ranking inherit the recorded strategy. Pareto keeps the objectives separate
+and searches for trade-offs; it does not require objective weights or normalization
+bounds for MAX/MIN targets. Do not choose a weighted compromise unless requested.
+Use `desirability` only when explicitly selected, with increasing normalization
+bounds and positive weights. `MATCH` requires bounds and targets their midpoint.
+Desirability bounds normalize each objective before combining; they are not hard
+feasibility constraints. Objectives, strategy and maximum rounds are fixed after
+the first recommendation for a library. Do not silently change the optimization problem.
 
 Use `rank` on the same library and cumulative measurement references for the final report. It uses SABLE's existing ranking implementation and reports only measured candidates. Cite the ranking action and relevant measurement actions; do not describe a recommendation as an observed improvement. Comparisons to the starting molecule require a separately recorded baseline measurement. RDKit-derived objectives do not establish potency, safety, or experimental hit-to-lead success.
 
