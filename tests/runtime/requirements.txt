@@ -1,7 +1,14 @@
--r ../../sable_runtime/requirements.txt
 pytest==8.3.4
 rdkit==2025.3.6
 openai==2.8.1
 fastapi==0.115.5
 httpx==0.28.1
 boltz-api==0.49.0
+pydantic==2.11.7
+jsonschema==4.23.0
+PyYAML==6.0.2
+SQLAlchemy==2.0.43
+psycopg2-binary==2.9.11
+openpyxl==3.1.5
+xlrd==2.0.2
+defusedxml==0.7.1

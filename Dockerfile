@@ -31,7 +31,7 @@ COPY sable_runtime/requirements.txt ./sable_runtime/requirements.txt
 COPY constraints-cpu.txt ./
 RUN micromamba run -n sable python -m pip install --no-cache-dir -r requirements.txt --constraint constraints-cpu.txt
 
-RUN micromamba run -n sable python -m pip install baybe[chem]==0.14.1 --no-cache-dir
+RUN micromamba run -n sable python -m pip install baybe[chem]==0.15.2 --no-cache-dir
 
 ENV HEALER_DATA_DIR=/app/building_blocks
 

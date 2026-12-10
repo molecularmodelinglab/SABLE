@@ -34,7 +34,7 @@ COPY sable_runtime/requirements.txt ./sable_runtime/requirements.txt
 COPY constraints-cpu.txt ./
 RUN grep -viE '^(rdkit\b)' requirements.txt > requirements.base.txt || true \
  && micromamba run -n sable python -m pip install --no-cache-dir -r requirements.base.txt --constraint constraints-cpu.txt \
- && micromamba run -n sable python -m pip install --no-cache-dir 'baybe[chem]==0.14.1' \
+ && micromamba run -n sable python -m pip install --no-cache-dir 'baybe[chem]==0.15.2' \
  && rm -f requirements.base.txt
 
 
