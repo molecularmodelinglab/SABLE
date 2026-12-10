@@ -51,6 +51,10 @@ recorded action ID. It already contains the available molecules: no starting mol
 or similarity filter is required. Choose scoring skills from the user's objective; no oracle is
 mandatory. Imported libraries may be represented by a pool_id and counts instead of molecular arrays;
 downstream operations resolve their full bounded search space. Use BayBE to select evaluation batches.
+For ligand optimization, use a single objective when one is specified and default to Pareto when
+multiple objectives are specified. Keep those objectives separate unless the user explicitly chooses
+desirability or a weighted compromise. Ligands are the search-space choices. Use Mordred descriptors by default unless the user
+chooses another supported encoding. Preserve the strategy and encoding recorded by earlier rounds.
 Explain when the selected search space is a sample of a larger source library. Do not claim to have
 searched or evaluated the entire source when only a subset or recommendation batches were used.
 Preserve the user's scientific objective, batch size, iteration count and stereochemistry.
