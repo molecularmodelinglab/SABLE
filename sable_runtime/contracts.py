@@ -26,7 +26,7 @@ class PythonEntryPoint(Contract):
 
 
 class LocalWorker(PythonEntryPoint):
-    timeout_seconds: int = Field(default=120, ge=1, le=7200, strict=True)
+    timeout_seconds: int = Field(default=120, ge=1, le=86400, strict=True)
     environment: list[str] = Field(default_factory=list)
 
 

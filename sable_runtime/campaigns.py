@@ -209,7 +209,7 @@ class CampaignService:
                     or json.loads(current['state'])['turns'] != state['turns']):
                 raise CampaignConflict('Campaign operation lease was superseded')
             db.execute('UPDATE agent_campaigns SET state=?,busy=?,lease_until=? WHERE id=?',
-                       (json.dumps(state, allow_nan=False), int(busy), time.time()+7200 if busy else 0, state['id']))
+                       (json.dumps(state, allow_nan=False), int(busy), time.time()+90400 if busy else 0, state['id']))
             self.ledger.event(db, state['id'], f"turn-{state['turns']}", kind, payload)
             if pause_reason:
                 db.execute("UPDATE agent_campaigns SET execution_mode='paused',execution_error=? WHERE id=?",

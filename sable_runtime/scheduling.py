@@ -35,7 +35,7 @@ class ExecutionSlots:
                 free = next((slot for slot in range(capacity) if slot not in used), None)
                 if free is not None:
                     db.execute('INSERT INTO execution_slots(resource,slot,token,expires) VALUES(?,?,?,?)',
-                               (resource, free, token, now+7200))
+                               (resource, free, token, now+90400))
                     claimed = True
         try:
             yield claimed
