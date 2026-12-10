@@ -30,7 +30,7 @@ def setup(tmp_path):
     reg = registry()
     ledger = Ledger(tmp_path / 'science.sqlite')
     ledger.create_campaign('science', 'alice', Budget(max_actions=24, max_units=32))
-    versions = {'healer': '1.4.0', 'baybe': '1.3.1', 'rdkit-descriptors': '1.3.0'}
+    versions = {'healer': '1.4.0', 'baybe': '1.4.0', 'rdkit-descriptors': '1.3.0'}
     grants = {(name, version, op.id) for name, version in versions.items()
               for op in reg.get(name, version).manifest.operations}
     executor = Executor(reg, ledger, grants={'alice': grants})
@@ -79,28 +79,46 @@ def test_workflow_skill_is_instruction_only():
     assert reg.get('hit-to-lead', '1.8.0').code == b''
 
 
-@pytest.mark.parametrize('strategy', ['single','pareto','desirability'])
+@pytest.mark.parametrize('strategy', ['single','pareto','desirability','default_single','default_pareto','ecfp_pareto'])
 def test_real_baybe_rounds_referenced_rdkit_and_ranking(tmp_path, strategy):
+    encoding = 'ECFP' if strategy.startswith('ecfp_') else 'MORDRED'
+    strategy = strategy.removeprefix('ecfp_')
+    use_default = strategy.startswith('default_')
+    strategy = strategy.removeprefix('default_')
     execute, ledger, reg = setup(tmp_path)
     library = fixed_library()
     seed_result(ledger, 'library', library)
     spec = {'library_action_id':'library','measurement_action_ids':[],'targets':objectives(strategy),
             'strategy':strategy,'max_rounds':2,'batch_size':2,'seed':42}
+    if encoding == 'ECFP':
+        spec['encoding'] = encoding
+    if use_default:
+        spec.pop('strategy')
+        # MAX/MIN Pareto objectives need neither bounds nor user-supplied weights.
+        spec['targets'] = [{k: v for k, v in t.items() if k != 'bounds'} for t in spec['targets']]
     first = execute('baybe','recommend','batch-1',spec)
     assert len(first['candidates']) == 2
+    assert first['specification']['strategy'] == strategy
+    assert first['specification']['encoding'] == encoding
     measured1 = execute('rdkit-descriptors','calculate','measure-1',
                         {'source_action_id':'batch-1','properties':[t['name'] for t in spec['targets']]})
     assert measured1['library_action_id'] == 'library'
     spec['measurement_action_ids'] = ['measure-1']
+    # Later rounds inherit an explicit desirability choice as well as defaults.
+    spec.pop('strategy', None)
+    spec.pop('encoding', None)
     second = execute('baybe','recommend','batch-2',spec)
     assert len(second['candidates']) == 2
+    assert second['specification']['strategy'] == strategy
+    assert second['specification']['encoding'] == encoding
     assert not {c['id'] for c in first['candidates']} & {c['id'] for c in second['candidates']}
     execute('rdkit-descriptors','calculate','measure-2',{'source_action_id':'batch-2','properties':[t['name'] for t in spec['targets']]})
     spec['measurement_action_ids'].append('measure-2')
     stopped = execute('baybe','recommend','batch-3',spec)
     assert stopped['stop_reason'] == 'round_budget' and not stopped['candidates']
-    report = execute('baybe','rank','rank', {k:spec[k] for k in ('library_action_id','measurement_action_ids','targets','strategy')})
+    report = execute('baybe','rank','rank', {k:spec[k] for k in ('library_action_id','measurement_action_ids','targets')})
     assert report['evaluated_candidates'] == 4
+    assert report['strategy'] == strategy
     assert all(row['complete'] for row in report['rankings'])
     assert {r['molecule_id'] for r in report['rankings']} == {c['id'] for c in first['candidates'] + second['candidates']}
     # For single/Pareto, the default adapter path and skill match under the same initial seed.
@@ -124,6 +142,8 @@ def test_outstanding_batches_and_scope_are_enforced(tmp_path):
         execute('baybe','recommend','wrong-scope',{**spec,'library_action_id':'other-library','measurement_action_ids':['measure']})
     with pytest.raises(ExecutionError):
         execute('baybe','recommend','changed-budget',{**spec,'max_rounds':3,'measurement_action_ids':['measure']})
+    with pytest.raises(ExecutionError):
+        execute('baybe','recommend','changed-encoding',{**spec,'encoding':'ECFP','measurement_action_ids':['measure']})
     with pytest.raises(ExecutionError):
         execute('baybe','recommend','invented',{**spec,'measurements':[{'qed':0.99}]})
     with pytest.raises(ExecutionError):

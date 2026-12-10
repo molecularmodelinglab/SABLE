@@ -180,7 +180,7 @@ def test_skill_executes_in_worker_and_filtered_library_feeds_scoring_and_selecti
     ledger.claim(seed, 'alice', 'fixture', 1, {})
     ledger.finish(seed, 'alice', 'succeeded', original)
     grants = {('tanimoto-similarity', '1.1.0', 'filter'), ('rdkit-descriptors', '1.3.0', 'calculate'),
-              ('baybe', '1.3.1', 'rank')}
+              ('baybe', '1.4.0', 'rank')}
     executor = Executor(registry, ledger, grants={'alice': grants})
 
     def execute(name, version, operation, action_id, inputs):
@@ -205,7 +205,7 @@ def test_skill_executes_in_worker_and_filtered_library_feeds_scoring_and_selecti
         SimpleNamespace(results={'enumeration': original, 'filtered': filtered}, run_worker=optimizer))
     assert received[0]['search_space'] == {'keep': BOUNDARY}
     assert batch['candidates'] == filtered['candidates']
-    report = execute('baybe', '1.3.1', 'rank', 'ranked', {
+    report = execute('baybe', '1.4.0', 'rank', 'ranked', {
         'library_action_id': 'filtered', 'measurement_action_ids': ['scored'],
         'targets': [{'name': 'qed', 'mode': 'MAX'}], 'strategy': 'single'})
     assert report['library_action_id'] == 'filtered'

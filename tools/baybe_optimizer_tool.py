@@ -8,7 +8,7 @@ from .optimizer.configs import BayBEOptimizerInput
 from schemas.errors import ToolError
 from schemas.tool_schemas import BORecommendationRequest, BORecommendationResult
 
-from sable_runtime.baybe_engine import recommend_molecules
+from sable_runtime.baybe_engine import recommend_molecules, resolve_strategy
 
 
 class BayBEOptimizerTool(BaseTool):
@@ -29,16 +29,17 @@ class BayBEOptimizerTool(BaseTool):
         self,
         targets: List[Any],
         batch_size: float,
-        encoding: str,
+        encoding: str = "MORDRED",
         search_space_id_column: Optional[str] = "Molecule_ID",
         measurement_data: Optional[Union[List[Dict[str, Any]], str]] = None,
         search_space: Optional[Dict[str, Any]] = None,
         optimizer_strategy: Optional[str] = None,
-        normalize_targets: bool = False,
+        normalize_targets: bool | None = None,
     ) -> Union[List[str], str]:
         try:
             started_at = time.perf_counter()
-            strategy = (optimizer_strategy or os.getenv("MULTI_OPT_TYPE", "pareto")).lower()
+            strategy = resolve_strategy(targets, optimizer_strategy if optimizer_strategy is not None else
+                                        (os.getenv("MULTI_OPT_TYPE") if len(targets) > 1 else None))
             results = recommend_molecules(
                 targets=targets,
                 batch_size=batch_size,
@@ -66,6 +67,7 @@ class BayBEOptimizerTool(BaseTool):
             search_space_id_column=request.search_space_id_column,
             measurement_data=request.measurements,
             search_space=request.search_space,
+            optimizer_strategy=request.optimizer_strategy,
         )
         if isinstance(result, str):
             raise ToolError(result, tool="baybe", code="OPTIMIZER_FAILED")
@@ -79,7 +81,9 @@ class BayBEOptimizerTool(BaseTool):
             metadata={
                 "tool_id": "baybe",
                 "encoding": request.encoding,
-                "optimizer_strategy": request.optimizer_strategy,
+                "optimizer_strategy": resolve_strategy(
+                    request.targets, request.optimizer_strategy if request.optimizer_strategy is not None else
+                    (os.getenv("MULTI_OPT_TYPE") if len(request.targets) > 1 else None)),
             },
         )
 
