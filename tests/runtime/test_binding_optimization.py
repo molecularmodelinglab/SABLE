@@ -56,7 +56,8 @@ def binding(request, tmp_path, monkeypatch):
     monkeypatch.setattr(registry, 'remote_handler', lambda skill,spec,phase: getattr(remote, getattr(spec,phase)) if skill.manifest.id==backend else original(skill,spec,phase))
     def compute(skill,name,payload):
         measured={row['Molecule_ID'] for row in payload['measurements']}
-        return {'recommended_ids':[key for key in payload['search_space'] if key not in measured][:payload['batch_size']]}
+        return {'recommended_ids':[key for key in payload.get('active_ligand_ids', payload['search_space'])
+                                   if key not in measured][:payload['batch_size']]}
     monkeypatch.setattr('sable_runtime.executor.run_worker',compute)
     clock=[1000.0];service.jobs.clock=lambda:clock[0]
     def execute(name, operation, action_id, inputs):
@@ -111,6 +112,47 @@ def test_batch_uncertainty_never_resubmits_siblings(binding, monkeypatch):
     with pytest.raises(JobConflict):r.service.jobs.drive(r.campaign,jobs[0]['id'],'alice')
     for job in jobs[1:]:r.service.jobs.drive(r.campaign,job['id'],'alice')
     assert 'screen' not in resolved_job_results(r.service.jobs.list(r.campaign,'alice'))
+
+
+def test_partial_oracle_batch_continues_without_resubmission(binding, monkeypatch):
+    r = binding
+    target = {'name': 'binding_affinity', 'mode': 'MIN'} if r.backend == 'boltz' else {
+        'name': 'boltz_optimization_score', 'mode': 'MAX'}
+    spec = {'library_action_id': 'library', 'measurement_action_ids': [],
+            'targets': [target], 'batch_size': 3, 'max_rounds': 15}
+    r.execute('baybe', 'recommend', 'first', spec)
+    original = r.service.registry.remote_handler
+    def handler(skill, job_spec, phase):
+        run = original(skill, job_spec, phase)
+        if phase != 'poll':
+            return run
+        def partial(remote_id, payload, context):
+            if r.backend == 'boltz' and payload['molecules'][0]['id'] == 'm2':
+                return {'status': 'failed', 'error': 'oracle failed'}
+            output = run(remote_id, payload, context)
+            if r.backend == 'boltz-platform' and output['status'] == 'succeeded':
+                output['status'] = 'partial'
+                output['result']['measurements'] = [m for m in output['result']['measurements'] if m['id'] != 'm2']
+                output['result']['exclusions'] = [{'id': 'm2', 'reason': 'No usable Platform result'}]
+            return output
+        return partial
+    monkeypatch.setattr(r.service.registry, 'remote_handler', handler)
+    r.execute(r.backend, 'screen', 'scores', {'source_action_id': 'first',
+                                           'proteins': [{'chain_id': 'A', 'sequence': 'MACK'}]})
+    jobs = r.service.jobs.list(r.campaign, 'alice')
+    for _ in range(2 * len(jobs) + 2):
+        r.clock[0] += 20
+        for job in jobs:
+            current = next(j for j in r.service.jobs.list(r.campaign, 'alice') if j['id'] == job['id'])
+            if current['status'] not in {'succeeded', 'partial', 'failed'}:
+                r.service.jobs.drive(r.campaign, job['id'], 'alice')
+    submissions = len([c for c in r.calls if c[0] in {'POST', 'start'}])
+    result = r.execute('baybe', 'recommend', 'second', {**spec, 'measurement_action_ids': ['scores']})
+    assert result['round'] == 2
+    assert result['measurement_count'] == 2
+    assert result['incomplete_ids'] == ['m2']
+    assert [c['id'] for c in result['candidates']] == ['m3', 'm4', 'm5']
+    assert len([c for c in r.calls if c[0] in {'POST', 'start'}]) == submissions
 
 
 def test_targets_and_provenance_cannot_be_mixed():

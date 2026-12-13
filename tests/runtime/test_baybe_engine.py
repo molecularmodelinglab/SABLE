@@ -75,6 +75,14 @@ def test_seeded_worker_recommendations_on_baybe_0152(skill, name):
     assert not measured.intersection(output['recommended_ids'])
 
 
+def test_worker_excludes_unmeasured_failed_candidates(skill):
+    payload = scenarios()['single_measured']
+    # m3 has no score: retain its chemical identity but never recommend it again.
+    payload['active_ligand_ids'] = ['m4', 'm5']
+    output = run_worker(skill, 'compute', payload)
+    assert set(output['recommended_ids']) == {'m4', 'm5'}
+
+
 def test_worker_executes_without_legacy_tools_schemas_or_langchain(skill):
     guard = b'''
 import importlib.abc
