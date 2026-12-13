@@ -39,9 +39,12 @@ def recommend(inputs, context):
     completed_rounds = len([r for r in previous if r['candidates']])
     measured = {r['Molecule_ID'] for r in rows}
     previously_selected = {c['id'] for r in previous for c in r['candidates']}
-    if previously_selected - measured:
+    # Resolved partial outcomes close a candidate without supplying a training
+    # value. Missing outcomes still block; closed candidates are never retried.
+    if previously_selected - measured - set(incomplete):
         raise ValueError('Evaluate previous recommendations before requesting another batch')
-    remaining = [c for c in library['candidates'] if c['id'] not in measured]
+    remaining = [c for c in library['candidates']
+                 if c['id'] not in measured | previously_selected | set(incomplete)]
     base = {'kind': 'recommendation', 'library_action_id': library_id, 'specification': specification,
             'round': completed_rounds + 1, 'measurement_action_ids': inputs['measurement_action_ids'],
             'measurement_count': len(rows), 'incomplete_ids': incomplete,
@@ -51,6 +54,7 @@ def recommend(inputs, context):
     size = min(inputs['batch_size'], len(remaining))
     output = context.run_worker('compute', {'targets': inputs['targets'], 'strategy': inputs['strategy'], 'encoding': encoding,
                              'batch_size': size, 'search_space': {c['id']: c['smiles'] for c in library['candidates']},
+                             'active_ligand_ids': [c['id'] for c in remaining],
                              'measurements': rows, 'seed': inputs.get('seed', 42)})
     ids = output['recommended_ids']
     remaining_by_id = {c['id']: c for c in remaining}

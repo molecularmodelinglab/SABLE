@@ -31,8 +31,9 @@ model decisions. Do not ask the user to choose candidate-by-candidate execution.
 Every molecule has its own submission lease, remote ID and outcome. An uncertain
 submission is never automatically retried. Completed siblings remain recorded.
 Use the screen action ID as a BayBE measurement reference after all jobs finish.
-Missing or failed scores do not become fabricated observations; incomplete batches
-must be reported and resolved before another recommendation.
+Missing or failed scores do not become fabricated observations. After the batch
+is resolved, continue BayBE with valid scores and report failed candidates as
+incomplete; they are excluded from subsequent recommendations.
 
 Use BayBE objective `binding_affinity`, mode `MIN`, for the native
 `affinity_pred_value` (log10 micromolar). Confidence is not affinity. Keep the

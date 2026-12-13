@@ -139,8 +139,9 @@ Failed quality checks are rejected with structured diagnostics by default. An
 explicit `allow_failed_quality: true` permits flagged values and retains warnings;
 it never bypasses execution/repeat/numeric/identity validation.
 Flagged collections remain ineligible for adaptive BayBE training. Partial
-collections preserve valid values, but the next BayBE round requires valid
-observations for every previously recommended candidate.
+collections preserve valid values for the next BayBE round. Missing/disconnected
+candidates remain incomplete and are excluded from subsequent recommendations;
+only candidates with complete objective values train the optimizer.
 
 Request bounds: create one POST; advance one status GET plus one POST; stage/create
 poll one status GET; collect submit one status GET; collect poll at most three GETs.

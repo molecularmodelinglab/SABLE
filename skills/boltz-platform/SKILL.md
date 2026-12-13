@@ -17,6 +17,10 @@ are documented by the installed Platform SDK as 0–1. Do not multiply or reinte
 them as self-hosted metrics. Missing molecules are explicit exclusions. Duplicate,
 ambiguous or conflicting identities fail collection. Returned structures are
 retained as owned artifacts when available.
+For BayBE, reference the resolved screen action even when the batch is partial.
+Continue with complete objective scores; excluded candidates and molecules missing
+the optimization score remain incomplete and cannot be recommended again. Report
+the missing results without inventing values or resubmitting them to fill a batch.
 Identity compares canonical isomeric SMILES, so equivalent atom ordering and
 aromatic/Kekule notation are accepted while the original submitted SMILES and
 candidate ID are retained. Changed stereochemistry, isotopes, charge, or molecular

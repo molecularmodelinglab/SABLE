@@ -13,6 +13,7 @@ def run(payload):
             result = recommend_molecules(
                 targets=payload['targets'], batch_size=payload['batch_size'], encoding=payload.get('encoding', DEFAULT_ENCODING),
                 search_space=payload['search_space'], measurement_data=payload['measurements'],
+                active_ligand_ids=payload.get('active_ligand_ids'),
                 **options)
         except Exception as error:
             raise RuntimeError(f'Error during Bayesian Optimization process: {error}') from error
