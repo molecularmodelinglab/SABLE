@@ -13,7 +13,8 @@ def resolved_job_results(jobs):
         if not all(job['status'] in TERMINAL for job in members):
             continue
         successful = [job['result'] for job in members if job['status'] in {'succeeded', 'partial'}]
-        failures = [{'job_id': job['id'], 'status': job['status'], 'error': job.get('error')}
+        failures = [{'job_id': job['id'], 'status': job['status'], 'error': job.get('error'),
+                     **job.get('evaluation', {})}
                     for job in members if job['status'] not in {'succeeded', 'partial'}]
         if len(members) == 1:
             results[action] = successful[0] if successful else {'kind': 'job_outcome', **failures[0]}

@@ -113,4 +113,5 @@ def rbfe_observations(result):
             'protein_scope_id': context['protein_scope_id'], 'calculation_scope_id': context['scope_id'],
             'values': [{'property': RBFE_OBJECTIVE, 'value': value, 'unit': 'kcal/mol'}],
         })
-    return [{'library_action_id': context['library_action_id'], 'observations': observations}]
+    return [{'library_action_id': context['library_action_id'], 'observations': observations,
+             'incomplete_ids': sorted(set(candidates) - set(rows)), 'objective_names': [RBFE_OBJECTIVE]}]

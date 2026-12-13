@@ -177,7 +177,19 @@ class JobManager:
             can_cancel, can_reconcile = local_cancel or bool(spec.cancel), spec.reconcilable
         except (ValueError, KeyError):
             can_cancel, can_reconcile = local_cancel, False
-        return {**{k: row[k] for k in fields}, 'result': json.loads(row['result']) if row['result'] else None,
+        evaluation = {}
+        # Retain candidate identity for terminal failures, without turning an
+        # uncertain submission or local timeout into a resolved observation.
+        if row['status'] in {'failed', 'cancelled'}:
+            payload = json.loads(row['payload'])
+            objectives = {'boltz': 'binding_affinity', 'boltz-platform': 'boltz_optimization_score'}
+            if row['skill_id'] in objectives and payload.get('library_action_id') and payload.get('molecules'):
+                evaluation = {'library_action_id': payload['library_action_id'],
+                              'objective_names': [objectives[row['skill_id']]],
+                              'incomplete_ids': [m['id'] for m in payload['molecules']],
+                              'observations': []}
+        return {**{k: row[k] for k in fields}, **({'evaluation': evaluation} if evaluation else {}),
+                'result': json.loads(row['result']) if row['result'] else None,
                 'diagnostics': json.loads(row['diagnostics']) if row['diagnostics'] else None,
                 'can_cancel': can_cancel, 'can_reconcile': can_reconcile}
 

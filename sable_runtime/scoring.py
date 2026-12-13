@@ -30,7 +30,8 @@ def selected_candidates(inputs, results):
 def prediction_observations(result):
     """Convert trusted, collected provider outputs to comparable observations."""
     if result.get('kind') == 'remote_batch_result':
-        return [batch for item in result['results'] for batch in prediction_observations(item)]
+        return ([batch for item in result['results'] for batch in prediction_observations(item)]
+                + [failure for failure in result.get('failures', []) if 'observations' in failure])
     if result.get('kind') == 'free_energy' and result.get('optimization_context'):
         from .free_energy import rbfe_observations
         return rbfe_observations(result)
@@ -41,14 +42,15 @@ def prediction_observations(result):
     spec = SCORES[prop]
     rows = result['measurements'] if platform else [result['measurement']]
     observations = []
+    incomplete = [row['id'] for row in result.get('exclusions', [])]
     for row in rows:
-        if metric not in row['metrics']:
-            continue
         observations.append({'candidate_id': row['id'], 'canonical_smiles': canonical(row['smiles']),
             'method': spec['method'], 'method_version': 'model-version-unreported', 'source': 'predicted',
             'protein_scope_id': result['protein_scope_id'],
-            'values': [{'property': prop, 'unit': spec['unit'], 'value': row['metrics'][metric]}]})
-    return [{'library_action_id': result.get('library_action_id'), 'observations': observations}]
+            'values': ([{'property': prop, 'unit': spec['unit'], 'value': row['metrics'][metric]}]
+                       if metric in row['metrics'] else [])})
+    return [{'library_action_id': result.get('library_action_id'), 'observations': observations,
+             'incomplete_ids': incomplete, 'objective_names': [prop]}]
 
 
 def validate_scoring_scope(results, library_id, protein_scope_id):

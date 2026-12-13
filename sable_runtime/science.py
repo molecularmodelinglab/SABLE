@@ -84,7 +84,16 @@ def measurements(results, library_id, action_ids, targets):
         for batch in prediction_observations(recorded):
             if batch.get('library_action_id') != library_id:
                 raise ValueError('Measurements must reference the same recorded library')
+            if 'objective_names' in batch and not names.intersection(batch['objective_names']):
+                continue
+            for candidate_id in batch.get('incomplete_ids', []):
+                if candidate_id not in candidates:
+                    raise ValueError('Measurement identity mismatch')
+                rows.setdefault(candidate_id, {'Molecule_ID': candidate_id})
             for observation in batch['observations']:
+                if not any(v['property'] in names for v in observation['values']) and not (
+                        not observation['values'] and names.intersection(batch.get('objective_names', []))):
+                    continue
                 candidate_id = observation.get('candidate_id')
                 if candidate_id not in candidates or observation['canonical_smiles'] != canonical(candidates[candidate_id]):
                     raise ValueError('Measurement identity mismatch')
