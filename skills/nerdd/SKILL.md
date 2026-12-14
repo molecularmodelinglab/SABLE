@@ -15,9 +15,9 @@ questions.
 
 | module | question | properties (numbers) |
 |---|---|---|
-| `cyplebrity` | Does it inhibit a CYP enzyme? | `cyp1a2/2c9/2c19/2d6/3a4_inhibition` (probability 0-1), `cyp_inhibition_risk` (max of them) |
+| `cyplebrity` | Does it inhibit a CYP enzyme? | `cyp1a2/2c9/2c19/2d6/3a4_inhibition` (probability 0-1), `cyp_inhibition_risk` (max of all five; omitted if any is missing) |
 | `cypstrate` | Is it metabolized by a CYP enzyme? | `cyp1a2/2a6/2b6/2c8/2c9/2c19/2d6/2e1/3a4_substrate` (1 = substrate, 0 = non-substrate), `cyp_substrate_coverage`, `cyp_substrate_count` |
-| `hitdexter3` | Is it a promiscuous (frequent) hitter? | six `promiscuity_*` probabilities, `promiscuity_risk` (max) |
+| `hitdexter3` | Is it a promiscuous (frequent) hitter? | six `promiscuity_*` probabilities, `promiscuity_risk` (max of all six; omitted if any is missing) |
 | `np_scout` | Is it natural-product-like? | `np_likeness` (probability) |
 | `skin_doctor_cp` | Skin sensitization? | `skin_sensitization_probability`, `skin_nonsensitization_probability` |
 | `fame3r` | Where is it metabolized? | `som_max_probability`, `som_mean_probability`, `som_count` |
