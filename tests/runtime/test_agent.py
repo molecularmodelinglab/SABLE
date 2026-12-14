@@ -8,7 +8,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
 import pytest
 
-from sable_runtime.agent_model import Decision, OpenAIModel
+from sable_runtime.agent_model import TOOLS, Decision, GeminiModel, OpenAIModel
 from sable_runtime.campaigns import CampaignConflict, CampaignService
 from sable_runtime.ledger import Ledger
 from sable_runtime.registry import SkillRegistry
@@ -178,6 +178,27 @@ def test_openai_native_tool_contract_and_secret_filter():
     assert calls[0]['tool_choice'] == 'required'
     assert calls[0]['parallel_tool_calls'] is False
     assert 'not-a-real-key' not in json.dumps(calls)
+
+
+def test_gemini_carries_operation_inputs_as_json_and_openai_does_not():
+    arguments = '{"skill_id":"nerdd","operation_id":"predict","inputs":"{\\"module\\":\\"cyplebrity\\",\\"molecules\\":[{\\"id\\":\\"a\\",\\"smiles\\":\\"CC\\"}]}"}'
+    calls = []
+    def create(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=[SimpleNamespace(function=SimpleNamespace(name='execute_operation', arguments=arguments))]))], usage=None)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    def inputs_schema(call):
+        execute = next(t for t in call['tools'] if t['function']['name'] == 'execute_operation')
+        return execute['function']['parameters']['properties']['inputs']['type']
+
+    decision = GeminiModel(api_key='not-a-real-key', model='test-model', client=client).decide({'history': []})
+    assert inputs_schema(calls[0]) == 'string'
+    assert decision.arguments['inputs'] == {'module': 'cyplebrity', 'molecules': [{'id': 'a', 'smiles': 'CC'}]}
+
+    OpenAIModel(api_key='not-a-real-key', model='test-model', client=client).decide({'history': []})
+    assert inputs_schema(calls[1]) == 'object'
+    # The shared tool contract, and so the recorded agent spec, is unchanged.
+    assert next(t for t in TOOLS if t['function']['name'] == 'execute_operation')['function']['parameters']['properties']['inputs'] == {'type': 'object'}
 
 
 def test_revoked_skills_and_changed_model_block_resume(service):
