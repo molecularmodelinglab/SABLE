@@ -265,7 +265,10 @@ def _rows_by_molecule(rows, molecules):
         index, echo = row.get('mol_id'), row.get('input_text')
         echo = echo.strip() if isinstance(echo, str) and echo.strip() else None
         if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(molecules):
-            if echo is not None and echo != molecules[index]['smiles'].strip():
+            # NERDD keeps numbering aligned for inputs it cannot parse, answering with a
+            # placeholder echo ("user_input_N") and no parsed SMILES: nothing to compare.
+            parsed = row.get('input_smiles') is not None
+            if parsed and echo is not None and echo != molecules[index]['smiles'].strip():
                 raise ValueError('NERDD result identity does not match the submitted molecule')
         else:
             matches = by_text.get(echo, []) if echo else []

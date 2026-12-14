@@ -413,12 +413,25 @@ def test_cypstrate_with_nothing_resolved_is_excluded_not_measured(served):
 
 def test_an_echo_that_disagrees_with_mol_id_fails_the_batch(served):
     served.respond(results_server({'status': 'completed'}, {1: page([
-        {'mol_id': 0, 'input_text': 'CC', 'probability': 0.5}])}))
+        {'mol_id': 0, 'input_text': 'CC', 'input_smiles': 'CC', 'probability': 0.5}])}))
     with pytest.raises(ValueError, match='identity'):
         poll('np_scout')
     served.respond(results_server({'status': 'completed'}, {1: page([
-        {'mol_id': 0, 'input_text': ' C ', 'probability': 0.5}])}))
+        {'mol_id': 0, 'input_text': ' C ', 'input_smiles': 'C', 'probability': 0.5}])}))
     assert properties_of(poll('np_scout')) == {'np_likeness': 0.5}
+
+
+def test_unparseable_input_is_excluded_without_failing_its_batch(served):
+    # Shape returned by the live service: numbering stays aligned, the echo is a placeholder.
+    served.respond(results_server({'status': 'completed'}, {1: page([
+        {'mol_id': 0, 'input_text': 'C', 'input_smiles': 'C', 'probability': 0.4},
+        {'mol_id': 1, 'input_text': 'user_input_1', 'input_smiles': None, 'probability': None},
+        {'mol_id': 2, 'input_text': 'CCC', 'input_smiles': 'CCC', 'probability': 0.6}])}))
+    output = poll('np_scout', count=3)
+    assert output['status'] == 'partial'
+    assert [(m['id'], m['properties']['np_likeness']) for m in output['result']['measurements']] == [
+        ('m0', 0.4), ('m2', 0.6)]
+    assert output['result']['exclusions'] == [{'id': 'm1', 'reason': 'No NERDD prediction returned'}]
 
 
 def test_ambiguous_echo_without_mol_id_fails_the_batch(served):
