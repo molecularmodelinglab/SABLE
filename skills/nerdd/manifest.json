@@ -1,0 +1,316 @@
+{
+  "schema_version": 1,
+  "id": "nerdd",
+  "version": "1.0.0",
+  "description": "Remote NERDD ADMET predictions (CYP inhibition and substrate liability, sites of metabolism, promiscuity, skin sensitization, natural-product likeness) with explicit identities and partial exclusions.",
+  "operations": [
+    {
+      "id": "predict",
+      "handler": "predict",
+      "description": "Queue durable NERDD prediction jobs for one module over up to 100 uniquely identified molecules.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "module": {
+            "enum": [
+              "cypstrate",
+              "cyplebrity",
+              "hitdexter3",
+              "np_scout",
+              "skin_doctor_cp",
+              "fame3r",
+              "awesom"
+            ]
+          },
+          "molecules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                },
+                "smiles": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "pattern": "^\\S+$"
+                }
+              },
+              "required": [
+                "id",
+                "smiles"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "module",
+          "molecules"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "remote_batch"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "remote_job"
+                },
+                "job_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "status": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "kind",
+                "job_id",
+                "status"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "kind",
+          "jobs"
+        ]
+      }
+    }
+  ],
+  "remote_jobs": {
+    "predictions": {
+      "file": "remote.py",
+      "submit": "submit",
+      "poll": "poll",
+      "service": "nerdd",
+      "timeout_seconds": 900,
+      "poll_interval_seconds": 5,
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "molecular_properties"
+          },
+          "provider": {
+            "const": "nerdd"
+          },
+          "module": {
+            "enum": [
+              "cypstrate",
+              "cyplebrity",
+              "hitdexter3",
+              "np_scout",
+              "skin_doctor_cp",
+              "fame3r",
+              "awesom"
+            ]
+          },
+          "level": {
+            "enum": [
+              "molecule",
+              "atom"
+            ]
+          },
+          "measurements": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                },
+                "smiles": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "properties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "awesom_som_count": {
+                      "type": "number"
+                    },
+                    "awesom_som_max_probability": {
+                      "type": "number"
+                    },
+                    "awesom_som_mean_probability": {
+                      "type": "number"
+                    },
+                    "awesom_total_uncertainty": {
+                      "type": "number"
+                    },
+                    "cyp1a2_inhibition": {
+                      "type": "number"
+                    },
+                    "cyp1a2_substrate": {
+                      "type": "number"
+                    },
+                    "cyp2a6_substrate": {
+                      "type": "number"
+                    },
+                    "cyp2b6_substrate": {
+                      "type": "number"
+                    },
+                    "cyp2c19_inhibition": {
+                      "type": "number"
+                    },
+                    "cyp2c19_substrate": {
+                      "type": "number"
+                    },
+                    "cyp2c8_substrate": {
+                      "type": "number"
+                    },
+                    "cyp2c9_inhibition": {
+                      "type": "number"
+                    },
+                    "cyp2c9_substrate": {
+                      "type": "number"
+                    },
+                    "cyp2d6_inhibition": {
+                      "type": "number"
+                    },
+                    "cyp2d6_substrate": {
+                      "type": "number"
+                    },
+                    "cyp2e1_substrate": {
+                      "type": "number"
+                    },
+                    "cyp3a4_inhibition": {
+                      "type": "number"
+                    },
+                    "cyp3a4_substrate": {
+                      "type": "number"
+                    },
+                    "cyp_inhibition_risk": {
+                      "type": "number"
+                    },
+                    "cyp_substrate_count": {
+                      "type": "number"
+                    },
+                    "cyp_substrate_coverage": {
+                      "type": "number"
+                    },
+                    "np_likeness": {
+                      "type": "number"
+                    },
+                    "promiscuity_cell_based": {
+                      "type": "number"
+                    },
+                    "promiscuity_cell_based_extended": {
+                      "type": "number"
+                    },
+                    "promiscuity_cell_based_extended_high": {
+                      "type": "number"
+                    },
+                    "promiscuity_cell_based_high": {
+                      "type": "number"
+                    },
+                    "promiscuity_risk": {
+                      "type": "number"
+                    },
+                    "promiscuity_target_based": {
+                      "type": "number"
+                    },
+                    "promiscuity_target_based_high": {
+                      "type": "number"
+                    },
+                    "skin_nonsensitization_probability": {
+                      "type": "number"
+                    },
+                    "skin_sensitization_probability": {
+                      "type": "number"
+                    },
+                    "som_count": {
+                      "type": "number"
+                    },
+                    "som_max_probability": {
+                      "type": "number"
+                    },
+                    "som_mean_probability": {
+                      "type": "number"
+                    }
+                  },
+                  "minProperties": 1
+                }
+              },
+              "required": [
+                "id",
+                "smiles",
+                "properties"
+              ]
+            }
+          },
+          "exclusions": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "id",
+                "reason"
+              ]
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "provider",
+          "module",
+          "level",
+          "measurements",
+          "exclusions"
+        ]
+      },
+      "reconcilable": true
+    }
+  },
+  "requirements": {
+    "modules": [
+      "httpx"
+    ],
+    "services": [
+      "nerdd"
+    ]
+  }
+}
