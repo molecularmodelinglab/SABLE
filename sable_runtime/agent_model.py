@@ -1,4 +1,5 @@
 """Bounded native tool calling with explicit provider construction."""
+import copy
 import json
 import os
 from hashlib import sha256
@@ -79,7 +80,21 @@ report failures and partial results accurately. Never resubmit an uncertain job 
 AGENT_SPEC = sha256((SYSTEM + json.dumps(TOOLS, sort_keys=True)).encode()).hexdigest()
 
 
+def json_inputs_tools():
+    """TOOLS with `inputs` carried as a JSON string, for endpoints that mangle free-form objects."""
+    spec = copy.deepcopy(TOOLS)
+    for entry in spec:
+        if entry['function']['name'] == 'execute_operation':
+            entry['function']['parameters']['properties']['inputs'] = {
+                'type': 'string',
+                'description': 'JSON-encoded object holding the operation inputs, exactly as the loaded operation input schema requires.'}
+    return spec
+
+
 class OpenAIModel:
+    # Some OpenAI-compatible endpoints cannot express a free-form object argument.
+    inputs_as_json = False
+
     def __init__(self, *, api_key, model, base_url=None, client=None, provider='openai', token_parameter='max_completion_tokens'):
         if not api_key or not model:
             raise ValueError('A model and provider API key are required')
@@ -88,6 +103,7 @@ class OpenAIModel:
             client = OpenAI(api_key=api_key, base_url=base_url, timeout=30, max_retries=0)
         self.client, self.model, self.api_key = client, model, api_key
         self.token_parameter = token_parameter
+        self.tools = json_inputs_tools() if self.inputs_as_json else TOOLS
         endpoint_hash = sha256((base_url or 'https://api.openai.com/v1').encode()).hexdigest()[:12]
         self.identity = f'{provider}:{model}:{endpoint_hash}'
 
@@ -98,13 +114,15 @@ class OpenAIModel:
         response = self.client.chat.completions.create(
             model=self.model, messages=[{'role': 'system', 'content': SYSTEM},
                                        {'role': 'user', 'content': json.dumps(context, allow_nan=False)}],
-            tools=TOOLS, tool_choice='required', parallel_tool_calls=False, **{self.token_parameter: 2000})
+            tools=self.tools, tool_choice='required', parallel_tool_calls=False, **{self.token_parameter: 2000})
         message = response.choices[0].message
         calls = message.tool_calls or []
         if len(calls) != 1:
             raise ValueError('Expected exactly one tool call')
         call = calls[0].function
         arguments = json.loads(call.arguments)
+        if self.inputs_as_json and isinstance(arguments.get('inputs'), str):
+            arguments['inputs'] = json.loads(arguments['inputs'])
         if contains_secret(arguments, self.api_key):
             raise ValueError('Credential material in model output')
         usage = response.usage
@@ -115,6 +133,9 @@ class OpenAIModel:
 
 class GeminiModel(OpenAIModel):
     """Use Gemini's OpenAI-compatible endpoint for bounded tool decisions."""
+    # Gemini turns a free-form `inputs` object into {} or drops its nested arrays.
+    inputs_as_json = True
+
     def __init__(self, *, api_key, model, client=None):
         super().__init__(api_key=api_key, model=model, client=client, provider='gemini',
                          base_url='https://generativelanguage.googleapis.com/v1beta/openai/',
