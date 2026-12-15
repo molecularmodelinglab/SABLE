@@ -16,6 +16,9 @@
     "transport": "sdk",
     "credential_provider": "boltz_platform"
   },
+  "nerdd": {
+    "endpoint": "https://nerdd.univie.ac.at/api"
+  },
   "pubchem": {
     "endpoint": "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
   },
